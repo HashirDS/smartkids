@@ -12,8 +12,10 @@ const PHOTO_VERSION = "v1";
 
 export const modelUrl = (name) => `/models/${name}.${MODEL_VERSION}.glb`;
 // Sky lighting for the classroom (Poly Haven "Venice Sunset", CC0), served from this site
-// so the classroom does not depend on another server.
-export const CLASSROOM_HDRI = "/hdri/venice_sunset_1k.v1.hdr";
+// so the classroom does not depend on another server. It is only used for lighting, never shown
+// as a background, so a 256x128 copy (0.13 MB instead of 1.4 MB) looks the same and arrives
+// quickly on a slow connection. Made with scripts/shrink_hdr.py from assets-source/hdri.
+export const CLASSROOM_HDRI = "/hdri/venice_sunset_256.v2.hdr";
 export const teacherPhoto = (teacher) => `/images/${teacher}.${PHOTO_VERSION}.jpg`;
 
 const EXTRAS = [

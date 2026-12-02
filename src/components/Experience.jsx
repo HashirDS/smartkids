@@ -105,6 +105,16 @@ class OptionalInScene extends Component {
   }
 }
 
+// Stand-in lights, used until the sky lighting file has arrived (and for good if it never does).
+// Without them the classroom and teacher look dark and reddish on a slow connection.
+const StandInLights = () => (
+  <>
+    <hemisphereLight args={["#fff6e8", "#c98f6b", 1.5]} />
+    <directionalLight position={[2, 4, 3]} intensity={1.6} color="#fff1dd" />
+    <directionalLight position={[-3, 2, 2]} intensity={0.6} color="#ffe2c4" />
+  </>
+);
+
 export const Experience = () => {
 
   const teacher = useAITeacher((state) => state.teacher);
@@ -112,6 +122,7 @@ export const Experience = () => {
   const classroom = useAITeacher((state) => state.classroom);
 
   const [sceneReady, setSceneReady] = useState(false);
+  const [skyLightReady, setSkyLightReady] = useState(false);
 
   // Only this page downloads 3D files. The other teachers and classroom are fetched quietly
   // after the first scene is on screen, so switching is instant later.
@@ -163,7 +174,10 @@ export const Experience = () => {
 
             <OptionalInScene>
               <Environment files={CLASSROOM_HDRI} />
+              {/* Mounts only once the lighting file above has loaded. */}
+              <SceneReady onReady={() => setSkyLightReady(true)} />
             </OptionalInScene>
+            {!skyLightReady && <StandInLights />}
 
             <ambientLight intensity={0.8} color="pink" />
 
