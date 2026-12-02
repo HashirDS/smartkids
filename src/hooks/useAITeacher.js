@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { API_URL, apiFetch } from '../api';
 import { predefinedLessons } from '../data/classroomLessons';
 import { voiceForTeacher } from '../data/lessonLines';
-import { findLessonAudio, loadVisemes, loudnessEnvelope } from '../lessonAudio';
+import { applyPlaybackRate, findLessonAudio, loadVisemes, loudnessEnvelope } from '../lessonAudio';
 
 const FLASK_BASE_URL = API_URL;
 
@@ -109,6 +109,7 @@ export const useAITeacher = create((set, get) => ({
         let audioUrl;
         let visemes = [];
         let mouth = null;
+        let speechResponse = null;
 
         if (cached) {
           audioUrl = cached.url;
@@ -124,6 +125,7 @@ export const useAITeacher = create((set, get) => ({
             set({ loading: false, currentMessage: null });
             return;
           }
+          speechResponse = audioRes;
 
           try {
             visemes = JSON.parse(audioRes.headers.get("Visemes") || "[]");
@@ -137,7 +139,7 @@ export const useAITeacher = create((set, get) => ({
           if (!visemes.length) mouth = await loudnessEnvelope(audioBlob);
         }
 
-        const audioPlayer = new Audio(audioUrl);
+        const audioPlayer = applyPlaybackRate(new Audio(audioUrl), speechResponse);
 
         message.visemes = visemes;
         message.mouth = mouth;

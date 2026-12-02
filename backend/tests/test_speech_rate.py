@@ -88,3 +88,47 @@ def test_live_speech_request_uses_the_slow_voice(client, monkeypatch):
 
     client.get("/api/tts", query_string={"text": "شاباش! ا الف", "lang": "ur"}, headers={"X-Real-Ip": "10.3.0.1"})
     assert 'xml:lang="ur-PK"' in sent[1] and "ur-PK-UzmaNeural" in sent[1] and 'rate="-30%"' in sent[1]
+
+
+# ---------- fallback voice (used when the main teacher voice is unavailable) ----------
+
+@pytest.fixture
+def fallback_voice(monkeypatch):
+    """Stand-in for the free Google voice, so the test needs no internet."""
+    made = []
+
+    class FakeGTTS:
+        def __init__(self, text, lang, slow):
+            made.append({"text": text, "lang": lang, "slow": slow})
+
+        def write_to_fp(self, buf):
+            buf.write(b"mp3")
+    import gtts
+    monkeypatch.setattr(gtts, "gTTS", FakeGTTS)
+    return made
+
+
+def test_english_fallback_voice_asks_the_page_to_play_slower(client, monkeypatch, fallback_voice):
+    monkeypatch.setattr(backend, "SPEECH_KEY", None)
+    r = client.get("/api/tts", query_string={"text": "Hello children"}, headers={"X-Real-Ip": "10.3.0.2"})
+    assert r.status_code == 200 and r.headers["Voice-Playback-Rate"] == "0.8"
+    assert fallback_voice == [{"text": "Hello children", "lang": "en", "slow": False}]
+
+
+def test_urdu_fallback_voice_uses_its_own_slow_mode(client, monkeypatch, fallback_voice):
+    monkeypatch.setattr(backend, "SPEECH_KEY", None)
+    r = client.get("/api/tts", query_string={"text": "شاباش", "lang": "ur"}, headers={"X-Real-Ip": "10.3.0.2"})
+    assert "Voice-Playback-Rate" not in r.headers and fallback_voice[0]["slow"] is True
+
+
+def test_a_rejected_speech_key_falls_back_and_is_reported(client, monkeypatch, fallback_voice):
+    reported = []
+    monkeypatch.setattr(backend, "report_error", lambda message, exc=None: reported.append(message))
+    monkeypatch.setattr(backend, "SPEECH_KEY", "wrong-key")
+    monkeypatch.setattr(backend, "SPEECH_REGION", "eastus")
+    monkeypatch.setattr(backend, "speechsdk", None)
+    monkeypatch.setattr(backend.requests, "post",
+                        lambda *a, **k: SimpleNamespace(status_code=401, content=b"", text="Access denied"))
+    r = client.get("/api/tts", query_string={"text": "Hello children"}, headers={"X-Real-Ip": "10.3.0.3"})
+    assert r.status_code == 200 and r.headers["Voice-Playback-Rate"] == "0.8"
+    assert any("401" in message for message in reported)

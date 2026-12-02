@@ -78,7 +78,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 # so only local development and any origins listed in CORS_ORIGINS are allowed.
 _cors_origins = [r"http://localhost(:\d+)?", r"http://127\.0\.0\.1(:\d+)?"]
 _cors_origins += [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
-CORS(app, origins=_cors_origins, expose_headers=["Visemes"])
+CORS(app, origins=_cors_origins, expose_headers=["Visemes", "Voice-Playback-Rate"])
 
 @app.after_request
 def add_security_headers(response):
@@ -817,14 +817,21 @@ from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml  # shared with sc
 GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
 
 
+FALLBACK_VOICE_PLAYBACK_RATE = "0.8"
+
+
 def _gtts_audio(text, lang):
     """Free Google voice (gTTS), used when Azure speech is not set up or fails."""
     try:
         from gtts import gTTS as GoogleTTS
         buf = io.BytesIO()
         GoogleTTS(text=text, lang=GTTS_LANGS.get(lang, "en"), slow=lang != "en").write_to_fp(buf)
-        return Response(buf.getvalue(), mimetype="audio/mpeg",
-                        headers={"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"})
+        headers = {"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"}
+        if lang not in ("ur", "ar"):
+            # The free English voice has only one speed, and it is too fast for new learners.
+            # Ask the page to play it slower (Urdu and Arabic already use the voice's slow mode).
+            headers["Voice-Playback-Rate"] = FALLBACK_VOICE_PLAYBACK_RATE
+        return Response(buf.getvalue(), mimetype="audio/mpeg", headers=headers)
     except Exception as e:
         report_error("gTTS fallback failed", e)
         return Response("Speech is not available right now.", status=502)

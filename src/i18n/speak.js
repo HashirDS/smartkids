@@ -1,5 +1,5 @@
 import { apiFetch } from '../api';
-import { findLessonAudio } from '../lessonAudio';
+import { applyPlaybackRate, findLessonAudio } from '../lessonAudio';
 
 // Speaks Urdu, Arabic or English. Fixed lesson lines play from pre-generated files
 // (/lesson-audio); anything else uses the server's Azure voices (ur-PK / ar-SA), and the browser's
@@ -36,12 +36,14 @@ export const speak = async (text, lang = 'en', { onStart, onEnd } = {}) => {
   try {
     const cached = await findLessonAudio(text, lang, 'female');
     let url = cached?.url;
+    let speechResponse = null;
     if (!url) {
       const res = await apiFetch(`/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`);
       if (!res.ok) throw new Error('tts');
+      speechResponse = res;
       url = URL.createObjectURL(await res.blob());
     }
-    const audio = new Audio(url);
+    const audio = applyPlaybackRate(new Audio(url), speechResponse);
     current = audio;
     audio.onended = () => {
       if (!cached) URL.revokeObjectURL(url);
