@@ -40,9 +40,7 @@ import os
 # Heavy SDKs stay optional so the Vercel function stays under the size limit.
 # Browser speech covers pronunciation when these packages are not installed.
 speechsdk = None
-replicate = None
 gTTS = None
-genai = None
 # --- NEW IMPORTS FOR SPEECH SYSTEM ---
 import tempfile
 import time
@@ -59,7 +57,7 @@ from werkzeug.utils import secure_filename
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
-from monitoring import init_sentry, system_status
+from monitoring import init_sentry, log, report_error, system_status
 from child_safety import AI_SAFETY_RULES, filter_ai_response, names_for_session, redact_for_ai
 SENTRY_ON = init_sentry()
 
@@ -203,17 +201,16 @@ DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY")
 
 # --- GROQ CLIENT INITIALIZATION ---
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+groq_client = None
 if not GROQ_API_KEY:
-    print("⚠️ WARNING: GROQ_API_KEY not found in environment variables.")
-    groq_client = None
+    log.warning("GROQ_API_KEY is not set: AI answers will use the built-in fallback replies.")
 else:
     try:
         from groq import Groq
-        groq_client = Groq(api_key=GROQ_API_KEY)
-        print("✅ Groq client initialized successfully")
-    except ImportError:
-        print("⚠️ WARNING: Groq package not installed")
-        groq_client = None
+        groq_client = Groq(api_key=GROQ_API_KEY, timeout=12.0, max_retries=0)
+        log.info("Groq client ready.")
+    except Exception as e:
+        report_error("Groq client could not start", e)
 
 if not GEMINI_API_KEY:
     print("Warning: GEMINI_API_KEY not found in environment variables.")
@@ -640,11 +637,65 @@ HF_MODEL_URL = "https://router.huggingface.co/hf-inference/models/Hashir124/phi-
 
 from flask import Flask, request, jsonify
 
-REPLICATE_MODEL_ID = "hashirds1/ashir:6b0013266a78c6c8890f033dbce522a9e6477cc8eb5af4ca2e2fb4b5d638be06"
-_groq_key = os.environ.get("GROQ_API_KEY")
-if _groq_key:
-    from groq import Groq
-    groq_client = Groq(api_key=_groq_key)
+# Groq chat models, tried in order. Groq retired llama-3.3-70b-versatile and llama-3.1-8b-instant
+# for free/developer keys on 16 Aug 2026 (console.groq.com/docs/deprecations), so the defaults are
+# the current production models. Override with GROQ_MODELS="model-a,model-b" without a code change.
+GROQ_MODELS = [m.strip() for m in os.getenv("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",") if m.strip()]
+
+
+def ask_llm(system, user, max_tokens=300, temperature=0.6, json_mode=False):
+    """One place for every AI text call. Returns (text, model), or (None, None) when no model answered.
+
+    Tries each model in GROQ_MODELS; the caller then uses its own rule-based fallback.
+    Callers must pass text through redact_for_ai() and include AI_SAFETY_RULES in `system`.
+    """
+    if not groq_client:
+        log.warning("ask_llm: no Groq client (GROQ_API_KEY missing), using the rule-based fallback.")
+        return None, None
+    messages = [{"role": "system", "content": system}]
+    if user:
+        messages.append({"role": "user", "content": user})
+    for model in GROQ_MODELS:
+        kwargs = {"model": model, "messages": messages, "temperature": temperature,
+                  "max_completion_tokens": max_tokens}
+        if model.startswith("openai/gpt-oss"):
+            # Reasoning models: keep thinking short and leave room for it on top of the answer.
+            kwargs["reasoning_effort"] = "low"
+            kwargs["max_completion_tokens"] = max_tokens + 600
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
+        try:
+            completion = groq_client.chat.completions.create(**kwargs)
+            text = (completion.choices[0].message.content or "").strip()
+            if not text:
+                raise ValueError("empty answer")
+            return text, model
+        except Exception as e:
+            report_error(f"ask_llm: Groq model {model} failed", e)
+    return None, None
+
+
+# Offline answers for "ask the teacher" when no AI model is reachable.
+RULE_BASED_ANSWERS = [
+    (("month",), "Here are the 12 months! January, February, March, April, May, June, July, August, September, October, November, December! 📅"),
+    (("day", "week"), "The days of the week are Sunday, Monday, Tuesday, Wednesday, Thursday, Friday and Saturday! 🌞"),
+    (("abc", "alphabet", "letter"), "Let's say our ABCs! A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z! 🔤"),
+    (("number", "count"), "Let's count together! 1, 2, 3, 4, 5, 6, 7, 8, 9, 10! 🔢"),
+    (("color", "colour"), "Here are some colours! Red, blue, yellow, green, orange, purple, pink, black and white! 🌈"),
+    (("shape",), "Here are some shapes! Circle, square, triangle, rectangle, star and heart! 🔺"),
+    (("fruit",), "Yummy fruits! Apple, banana, orange, mango and grapes! 🍎"),
+    (("animal",), "Animals are fun! A cat says meow, a dog says woof, and a cow says moo! 🐱"),
+    (("hello", " hi ", "salam"), "Hello, little friend! 👋 What do you want to learn today?"),
+]
+DEFAULT_RULE_ANSWER = "A is for Apple 🍎. B is for Ball 🏀. Ask me about letters, numbers, colours or animals!"
+
+
+def rule_based_answer(question):
+    q = f" {(question or '').lower()} "
+    for words, answer in RULE_BASED_ANSWERS:
+        if any(w in q for w in words):
+            return answer
+    return DEFAULT_RULE_ANSWER
 
 # --- HELPER: Clean Repetitive Text ---
 def clean_tutor_response(text):
@@ -708,75 +759,14 @@ def ask_ai():
     Teacher: "Here they are! January, February, March, April, May, June, July, August, September, October, November, December! 📅"
     """ + AI_SAFETY_RULES
 
-    # ---------------------------------------------------------
-    # 1. TRY REPLICATE (Custom Model)
-    # ---------------------------------------------------------
-    try:
-        print("🧠 Sending question to Replicate (hashirds/ashir)...")
-        import replicate as replicate_client
-        output = replicate_client.run(
-            REPLICATE_MODEL_ID,
-            input={
-                "prompt": f"{system_instruction_text}\nUser: {question}\nTeacher:",
-                "max_new_tokens": 150,      
-                "temperature": 0.5,         
-                "top_p": 0.9,
-                "repetition_penalty": 1.2,
-                "stop_sequences": ["User:", "\n\n", "Teacher:"] 
-            }
-        )
+    text, model = ask_llm(system_instruction_text, question, max_tokens=300, temperature=0.6)
+    if text:
+        text = clean_tutor_response(text)
+    if text and is_response_valid(question, text):
+        return jsonify({"text": text, "source": "groq", "model": model})
 
-        generated_text = "".join(output)
-
-        # Cleanup
-        if "Teacher:" in generated_text:
-            generated_text = generated_text.split("Teacher:")[-1].strip()
-        
-        generated_text = clean_tutor_response(generated_text)
-
-        # --- VALIDATION STEP ---
-        # If the answer is lazy (e.g. "12 months completed"), this returns False
-        if not is_response_valid(question, generated_text):
-            print(f"⚠️ Invalid Replicate Response detected: '{generated_text}'")
-            raise ValueError("Response failed validation check")
-        
-        return jsonify({"text": generated_text, "source": "replicate_custom"})
-
-    except Exception as e:
-        print(f" ")
-
-   
-    try:
-        if 'groq_client' not in globals() or not groq_client:
-            raise ValueError("Groq client not initialized")
-
-        print("phi-2")
-        
-        completion = groq_client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": system_instruction_text},
-                {"role": "user", "content": question}
-            ],
-            model="llama-3.3-70b-versatile",
-            temperature=0.6,
-            max_tokens=300, 
-            top_p=1.0
-        )
-
-        fallback_text = completion.choices[0].message.content.strip()
-        
-        # Apply the same cleaning to Llama 3 just in case
-        fallback_text = clean_tutor_response(fallback_text)
-        
-        print(f"✅ : {fallback_text[:50]}...")
-        return jsonify({"text": fallback_text, "source": "groq_llama3"})
-
-    except Exception as e:
-        print(f"❌ CRITICAL: Both models failed. {e}")
-        return jsonify({
-            "text": "A is for Apple 🍎. B is for Ball 🏀. Let's try again later!", 
-            "source": "error_fallback"
-        })
+    # Rule-based fallback: the child always gets a useful answer, never an error.
+    return jsonify({"text": rule_based_answer(question), "source": "error_fallback"})
 
 
 # -----------------------------------------------------
@@ -1208,9 +1198,6 @@ def generate_audio():
 
 from flask import request, jsonify
 
-if GROQ_API_KEY and groq_client is None:
-    from groq import Groq
-    groq_client = Groq(api_key=GROQ_API_KEY)
 
 @app.route('/generate-poem', methods=['POST'])
 def generate_poem():
@@ -1242,26 +1229,15 @@ RULES:
 
         user_prompt = f"Write a poem about: {topic}"
 
-        # 🧠 Call LLaMA-3 via Groq
-        completion = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ],
-            temperature=0.6,
-            max_tokens=120,
-            top_p=1.0
-        )
-
-        poem_text = completion.choices[0].message.content.strip()
+        poem_text, model = ask_llm(system_prompt, user_prompt, max_tokens=120, temperature=0.6)
 
         if not poem_text:
-            return jsonify({"error": "No poem generated"}), 500
+            return jsonify({"error": "Poem generation failed. Please try again."}), 503
 
         return jsonify({
             "poem": poem_text,
-            "source": "llama3_groq"
+            "source": "groq",
+            "model": model
         }), 200
 
     except Exception as e:
@@ -1387,8 +1363,7 @@ def get_speech_analytics(user_id):
 @app.route('/api/chat', methods=['POST'])
 def chat_assistant():
     """
-    Smart Learning System Chatbot - Powered by Llama 3 (via Groq)
-    Fallback: Gemini Flash -> Rule Based
+    Smart Learning System Chatbot - Groq (see ask_llm), then rule-based replies
     """
     denied = reject_unless("child", "teacher", "principal", "admin")
     if denied:
@@ -1428,54 +1403,13 @@ def chat_assistant():
         - If asked a general question (e.g., "What is A?"), give an educational answer ("A is for Apple! 🍎").
         """ + AI_SAFETY_RULES
 
-        # --- 2. PRIMARY: TRY GROQ (LLAMA 3) ---
-        # This is the fastest and best model for chat
-        groq_api_key = os.getenv("GROQ_API_KEY")
-        if groq_api_key:
-            try:
-                from groq import Groq
-                client = Groq(api_key=groq_api_key)
-                completion = client.chat.completions.create(
-                    model="llama3-8b-8192",  # Fast and smart
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_message}
-                    ],
-                    temperature=0.7,
-                    max_tokens=150,
-                )
-                bot_response = completion.choices[0].message.content
-                print(f"🚀 Groq Response: {bot_response}")
-                return jsonify({
-                    "reply": bot_response,
-                    "source": "llama-3",
-                    "type": "ai"
-                })
-            except Exception as e:
-                print(f"⚠️ Groq failed, switching to backup: {e}")
+        # --- 2. AI ANSWER (Groq, see ask_llm) ---
+        bot_response, model = ask_llm(system_prompt, user_message, max_tokens=150, temperature=0.7)
+        if bot_response:
+            return jsonify({"reply": bot_response, "source": "groq", "model": model, "type": "ai"})
 
-        # --- 3. BACKUP: TRY GEMINI (FLASH) ---
-        gemini_api_key = os.getenv("GEMINI_API_KEY")
-        if gemini_api_key:
-            try:
-                import google.generativeai as genai
-                genai.configure(api_key=gemini_api_key)
-                model = genai.GenerativeModel('gemini-1.5-flash') # Use 1.5 Flash (faster/stable)
-                response = model.generate_content(
-                    f"{system_prompt}\n\nUSER QUESTION: {user_message}"
-                )
-                bot_response = response.text.strip()
-                print(f"🤖 Gemini Response: {bot_response}")
-                return jsonify({
-                    "reply": bot_response,
-                    "source": "gemini",
-                    "type": "ai"
-                })
-            except Exception as e:
-                print(f"⚠️ Gemini failed: {e}")
-
-        # --- 4. ULTIMATE FALLBACK: RULE BASED ---
-        # If both AIs fail, use pre-written answers so the user never gets an error.
+        # --- 3. FALLBACK: RULE BASED ---
+        # If the AI fails, use pre-written answers so the user never gets an error.
         user_lower = user_message.lower()
         
         fallback_map = {
@@ -2148,18 +2082,12 @@ def generate_ai_quiz(topic, difficulty):
         ]
         """
 
-        # 2. Call Llama 3 via Groq (Super Fast)
-        completion = groq_client.chat.completions.create(
-            messages=[{"role": "system", "content": system_prompt}],
-            model="llama-3.3-70b-versatile",
-            temperature=0.5, # Balance between creative and correct
-            max_tokens=1024,
-            response_format={"type": "json_object"} # Force JSON
-        )
+        # 2. Call the AI (see ask_llm) and parse its JSON
+        content, _model = ask_llm(system_prompt, "Create the quiz now. Reply with JSON only.",
+                                  max_tokens=1024, temperature=0.5, json_mode=True)
+        if not content:
+            return None
 
-        # 3. Clean and Parse Response
-        content = completion.choices[0].message.content
-        
         # Sometimes models wrap JSON in a key like {"questions": [...]}, handle both
         data = json.loads(content)
         

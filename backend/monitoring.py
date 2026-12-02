@@ -4,7 +4,12 @@ Sentry starts only when SENTRY_DSN is set. Events are scrubbed before they leave
 no request bodies, cookies, headers, query strings or user details, so children's data never
 reaches Sentry.
 """
+import logging
 import os
+import sys
+
+logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("smartkids")
 
 SECRET_WORDS = ("token", "password", "authorization", "cookie", "email", "username", "first_name", "last_name")
 
@@ -62,3 +67,19 @@ def system_status():
         "database_name": os.getenv("MONGO_DB_NAME", "smart_tutor"),
         "version": (os.getenv("VERCEL_GIT_COMMIT_SHA") or "")[:7] or "local",
     }
+
+
+def report_error(message, exc=None):
+    """Log a problem to stdout (Vercel logs) and send the exception to Sentry when it is on.
+
+    Never raises: error reporting must not break the request it is reporting on.
+    """
+    try:
+        if exc is not None:
+            log.error("%s: %s: %s", message, type(exc).__name__, exc, exc_info=exc)
+            import sentry_sdk
+            sentry_sdk.capture_exception(exc)
+        else:
+            log.error("%s", message)
+    except Exception:  # last line of defence
+        print(f"report_error failed for: {message}")
