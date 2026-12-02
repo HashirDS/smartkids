@@ -16,7 +16,7 @@ import { Canvas } from "@react-three/fiber";
 
 import { Leva, button, useControls } from "leva";
 
-import { Suspense, useEffect, useRef } from "react";
+import { Component, Suspense, useEffect, useRef, useState } from "react";
 
 import { degToRad } from "three/src/math/MathUtils";
 
@@ -80,6 +80,28 @@ const itemPlacement = {
 
 
 
+// Tells the page when the 3D scene is really on screen (it mounts only after every model is loaded).
+const SceneReady = ({ onReady }) => {
+  useEffect(() => {
+    onReady();
+  }, [onReady]);
+  return null;
+};
+
+// The sky lighting file comes from an outside server. If it is slow or blocked, the classroom
+// still shows with the normal lights instead of staying blank.
+class OptionalInScene extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? null : <Suspense fallback={null}>{this.props.children}</Suspense>;
+  }
+}
+
 export const Experience = () => {
 
   const teacher = useAITeacher((state) => state.teacher);
@@ -90,6 +112,8 @@ export const Experience = () => {
   // quietly once the first scene is on screen, so switching is instant later.
   useEffect(() => preloadClassroomExtras(), []);
 
+  const [sceneReady, setSceneReady] = useState(false);
+
 
 
   return (
@@ -99,7 +123,7 @@ export const Experience = () => {
         <TypingBox />
       </div>
       <Leva hidden />
-      <ClassroomLoader />
+      <ClassroomLoader ready={sceneReady} />
       <Canvas
         camera={{
           position: [0, 0, 0.0001],
@@ -132,7 +156,11 @@ export const Experience = () => {
 
             </Html>
 
-            <Environment preset="sunset" />
+            <SceneReady onReady={() => setSceneReady(true)} />
+
+            <OptionalInScene>
+              <Environment preset="sunset" />
+            </OptionalInScene>
 
             <ambientLight intensity={0.8} color="pink" />
 

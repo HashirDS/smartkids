@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import useProgressTracker from '../../hooks/useProgressTracker';
 import { speak, stopSpeaking } from '../../i18n/speak';
 import { ISLAMIC_REVIEWED, TOPIC_LESSONS, itemCount } from '../../data/topics';
+import { topicPraise } from '../../data/lessonLines';
 import { Button, Tabs } from '../ui/Kit';
 import '../landing/landing.css';
 
@@ -82,7 +83,7 @@ const TopicLesson = ({ lesson }) => {
                 <div className="mt-3 flex justify-end gap-2">
                   <Button variant="light" onClick={() => hear(item)}>Listen</Button>
                   <Button
-                    onClick={() => markItemAsComplete(key(item), () => speak(`Well done! You learned ${item.title}.`, 'en'))}
+                    onClick={() => markItemAsComplete(key(item), () => speak(topicPraise(item), 'en'))}
                     disabled={done || isSubmitting || !isLoggedIn}
                   >
                     {done ? '✓ Learned' : 'I learned it!'}

@@ -2,21 +2,20 @@ import { useProgress } from "@react-three/drei";
 import { useEffect, useState } from "react";
 
 // Full-screen loading screen for the 3D classroom, with a progress bar.
-// It shows only for the first load; later model switches happen behind the scene.
-export const ClassroomLoader = () => {
-  const { active, progress } = useProgress();
+// `ready` turns true when the scene is drawn; the screen only shows for the first load,
+// later model switches happen behind the scene.
+export const ClassroomLoader = ({ ready }) => {
+  const { progress } = useProgress();
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (!active && progress >= 100) {
-      const id = setTimeout(() => setDone(true), 300);
-      return () => clearTimeout(id);
-    }
-    return undefined;
-  }, [active, progress]);
+    if (!ready) return undefined;
+    const id = setTimeout(() => setDone(true), 250);
+    return () => clearTimeout(id);
+  }, [ready]);
 
   if (done) return null;
-  const percent = Math.min(100, Math.round(progress));
+  const percent = ready ? 100 : Math.min(99, Math.round(progress));
 
   return (
     <div

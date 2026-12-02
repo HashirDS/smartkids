@@ -37,3 +37,20 @@ registers it by default), so nothing is fetched from another server while the cl
 | **All classroom 3D files** | **54.0 MB** | **7.3 MB** |
 
 The teacher photos in `public/images` are renders of the teacher models.
+
+## Lesson speech (pre-generated)
+
+Every fixed line the tutors say is listed in `src/data/lessonLines.js`. Generate the audio and
+lip-sync files once on your own computer (needs `SPEECH_KEY` and `SPEECH_REGION` in `.env`):
+
+```bash
+pip install azure-cognitiveservices-speech python-dotenv
+python scripts/generate_lesson_audio.py --dry-run   # counts characters, sends nothing
+python scripts/generate_lesson_audio.py             # generates what is missing
+git add public/lesson-audio && git commit -m "Lesson audio"
+```
+
+The script stops before sending more than 400,000 characters to Azure and skips files that already
+exist. The website plays a file from `/lesson-audio` when the line is in `manifest.json`, and only
+calls `/api/tts` for live AI answers (or lines that have not been generated yet). Live answers have
+no lip-sync data on Vercel, so the teacher's mouth follows the loudness of the voice instead.

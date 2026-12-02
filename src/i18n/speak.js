@@ -1,7 +1,9 @@
 import { apiFetch } from '../api';
+import { findLessonAudio } from '../lessonAudio';
 
-// Speaks Urdu, Arabic or English. Uses the server's Azure voices (ur-PK / ar-SA) and falls back
-// to the browser's own voice when the server has no speech key or can't be reached.
+// Speaks Urdu, Arabic or English. Fixed lesson lines play from pre-generated files
+// (/lesson-audio); anything else uses the server's Azure voices (ur-PK / ar-SA), and the browser's
+// own voice when the server has no speech key or can't be reached.
 const BROWSER_LANG = { en: 'en-US', ur: 'ur-PK', ar: 'ar-SA' };
 let current = null;
 
@@ -32,13 +34,17 @@ export const speak = async (text, lang = 'en', { onStart, onEnd } = {}) => {
   stopSpeaking();
   onStart?.();
   try {
-    const res = await apiFetch(`/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`);
-    if (!res.ok) throw new Error('tts');
-    const url = URL.createObjectURL(await res.blob());
+    const cached = await findLessonAudio(text, lang, 'female');
+    let url = cached?.url;
+    if (!url) {
+      const res = await apiFetch(`/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`);
+      if (!res.ok) throw new Error('tts');
+      url = URL.createObjectURL(await res.blob());
+    }
     const audio = new Audio(url);
     current = audio;
     audio.onended = () => {
-      URL.revokeObjectURL(url);
+      if (!cached) URL.revokeObjectURL(url);
       if (current === audio) current = null;
       onEnd?.();
     };

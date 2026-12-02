@@ -772,8 +772,7 @@ def ask_ai():
 # -----------------------------------------------------
 # --- /api/tts Route (Azure TTS with SSML for speed) ---
 # -----------------------------------------------------
-TTS_VOICES = {"ur": ("ur-PK", "ur-PK-UzmaNeural"), "ar": ("ar-SA", "ar-SA-ZariyahNeural")}
-TTS_MALE_VOICES = {"ur": "ur-PK-AsadNeural", "ar": "ar-SA-HamedNeural"}
+from tts_voices import TTS_MALE_VOICES, TTS_VOICES  # shared with scripts/generate_lesson_audio.py
 GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
 
 

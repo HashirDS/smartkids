@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { API_URL, apiFetch } from '../api';
+import { predefinedLessons } from '../data/classroomLessons';
+import { voiceForTeacher } from '../data/lessonLines';
+import { findLessonAudio, loadVisemes, loudnessEnvelope } from '../lessonAudio';
 
 const FLASK_BASE_URL = API_URL;
 
@@ -9,12 +12,6 @@ export const teachers = ["female", "male", "rpm"];
 // ✅ NEW (SAFE): valid TTS voices only
 const VALID_TTS_TEACHERS = ["female", "male", "rpm"];
 
-// --- Pre-defined lesson scripts (UNCHANGED) ---
-const predefinedLessons = {
-  abc: "Let's learn our ABCs! A, B, C, D,! say again A, B, C, D wow nice try can you want again !",
-  fruits: "Let's Learn the Fruits Names!  Apples, Bananas, Oranges, and Grapes!",
-  days: "Let's learn the days of the week! Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday."
-};
 
 export const useAITeacher = create((set, get) => ({
   messages: [],
@@ -33,6 +30,7 @@ export const useAITeacher = create((set, get) => ({
       messages: get().messages.map((message) => {
         message.audioPlayer = null;
         message.visemes = [];
+        message.mouth = null;
         return message;
       }),
     }));
@@ -106,27 +104,43 @@ export const useAITeacher = create((set, get) => ({
           ? message.answer.text
           : message.answer.japanese.map((word) => word.word).join(" ");
 
-        const audioRes = await apiFetch(
-          `${FLASK_BASE_URL}/api/tts?teacher=${get().teacher}&text=${encodeURIComponent(textToSpeak)}`,
-          { headers: { "Accept": "audio/mpeg" } }
-        );
+        // Fixed lesson lines: pre-generated audio with real lip-sync data, no server call.
+        const cached = await findLessonAudio(textToSpeak, 'en', voiceForTeacher(get().teacher));
+        let audioUrl;
+        let visemes = [];
+        let mouth = null;
 
-        if (!audioRes.ok) {
-          set({ loading: false, currentMessage: null });
-          return;
+        if (cached) {
+          audioUrl = cached.url;
+          visemes = await loadVisemes(cached.visemesUrl);
+        } else {
+          // Live AI answers: ask the server for speech.
+          const audioRes = await apiFetch(
+            `${FLASK_BASE_URL}/api/tts?teacher=${get().teacher}&text=${encodeURIComponent(textToSpeak)}`,
+            { headers: { "Accept": "audio/mpeg" } }
+          );
+
+          if (!audioRes.ok) {
+            set({ loading: false, currentMessage: null });
+            return;
+          }
+
+          try {
+            visemes = JSON.parse(audioRes.headers.get("Visemes") || "[]");
+          } catch {
+            visemes = [];
+          }
+
+          const audioBlob = await audioRes.blob();
+          audioUrl = URL.createObjectURL(audioBlob);
+          // No lip-sync data from the server (Vercel): move the mouth with the loudness of the voice.
+          if (!visemes.length) mouth = await loudnessEnvelope(audioBlob);
         }
 
-        const visemesHeader = audioRes.headers.get("Visemes");
-        let visemes = [];
-        try {
-          visemes = JSON.parse(visemesHeader || "[]");
-        } catch {}
-
-        const audioBlob = await audioRes.blob();
-        const audioUrl = URL.createObjectURL(audioBlob);
         const audioPlayer = new Audio(audioUrl);
 
         message.visemes = visemes;
+        message.mouth = mouth;
         message.audioPlayer = audioPlayer;
 
         audioPlayer.onended = () => set({ currentMessage: null });

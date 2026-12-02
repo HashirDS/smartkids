@@ -1,6 +1,7 @@
 import React from 'react';
 import LetterLesson from './LetterLesson';
 import { ARABIC_LETTERS, harakatFor } from '../../data/arabic';
+import { arabicPhrase, arabicPraise } from '../../data/lessonLines';
 import { useT } from '../../i18n';
 
 const Harakat = ({ letter, say }) => {
@@ -40,8 +41,8 @@ const ArabicLesson = () => {
       voice="ar"
       font="font-arabic"
       color="#DDF7E6"
-      phrase={(l) => l.name}
-      praise={(l) => `أَحْسَنْتَ! ${l.name}`}
+      phrase={arabicPhrase}
+      praise={arabicPraise}
       renderDetail={(l) => <p className="mt-1 text-sm font-bold text-[#6B7390]">{l.latin}</p>}
       extraTab={{ key: 'harakat', label: t('arabic.harakat'), render: (letter, say) => <Harakat letter={letter} say={say} /> }}
     />
