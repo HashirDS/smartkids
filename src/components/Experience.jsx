@@ -30,7 +30,10 @@ import { TypingBox } from "./TypingBox";
 
 import { ClassroomLoader } from "./ClassroomLoader";
 
-import { modelUrl, preloadClassroomExtras } from "../assets3d";
+import { modelUrl, preloadClassroomExtras, preloadFirstScene } from "../assets3d";
+
+// This file is only downloaded on classroom pages, so start fetching the first scene right away.
+preloadFirstScene();
 
 
 
@@ -108,11 +111,11 @@ export const Experience = () => {
 
   const classroom = useAITeacher((state) => state.classroom);
 
-  // Only this page downloads 3D files. The other teachers and classroom are fetched
-  // quietly once the first scene is on screen, so switching is instant later.
-  useEffect(() => preloadClassroomExtras(), []);
-
   const [sceneReady, setSceneReady] = useState(false);
+
+  // Only this page downloads 3D files. The other teachers and classroom are fetched quietly
+  // after the first scene is on screen, so switching is instant later.
+  useEffect(() => (sceneReady ? preloadClassroomExtras() : undefined), [sceneReady]);
 
 
 

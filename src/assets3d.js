@@ -20,9 +20,17 @@ const EXTRAS = [
   "classroom_alternative",
 ];
 
-// Called by the classroom page only. Waits a few seconds so the first scene gets the whole
-// connection, then fetches the other teachers/classroom in the background.
-export const preloadClassroomExtras = (delayMs = 4000) => {
+// The files the classroom needs first. Fetched the moment the classroom page's code arrives,
+// in parallel with setting up the 3D canvas.
+export const preloadFirstScene = (classroom = "default", teacher = "female") => {
+  [`classroom_${classroom}`, `Teacher_${teacher}`, `animations_${teacher}`].forEach((name) =>
+    useGLTF.preload(modelUrl(name))
+  );
+};
+
+// Called once the first scene is on screen: fetches the other teachers and classroom in the
+// background, so switching is instant later and they never compete with the first load.
+export const preloadClassroomExtras = (delayMs = 1500) => {
   const id = setTimeout(() => {
     if (navigator.connection?.saveData) return;
     EXTRAS.forEach((name) => useGLTF.preload(modelUrl(name)));
