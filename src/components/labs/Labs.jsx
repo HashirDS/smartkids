@@ -24,7 +24,7 @@ const LABS = [
     to: '/labs/ai',
     icon: '🧪',
     title: 'AI Lab',
-    text: 'Teach a computer to tell cats, dogs and robots apart, and explore a table of data.',
+    text: 'Teach a computer to tell cats, dogs and robots apart, explore data and language, and watch a neural network work.',
     color: 'from-indigo-600 to-fuchsia-600',
   },
 ];
