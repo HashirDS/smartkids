@@ -734,6 +734,31 @@ def is_response_valid(user_prompt, response_text):
 
     return True
 
+# -----------------------------------------------------
+# --- Pitch link (judges) for the free classroom demo ---
+# -----------------------------------------------------
+DEMO_CODE_MIN_LENGTH = 8
+
+
+@app.route('/api/demo-access', methods=['POST'])
+def demo_access():
+    """Checks the code from a pitch link (/try-classroom?demo=<code>) against DEMO_ACCESS_CODE.
+
+    A correct code only removes the 3-minute timer of the free demo in the visitor's browser.
+    It gives no account and no extra rights: /api/ai and /api/tts keep their own rate limits.
+    With DEMO_ACCESS_CODE unset (or shorter than 8 characters) no code is ever accepted.
+    """
+    if rate_limited(f"demo-access:{client_ip()}", 10, 600):
+        return too_many_requests()
+    data = request.get_json(silent=True)
+    code = data.get("code") if isinstance(data, dict) else None
+    code = code.strip()[:100] if isinstance(code, str) else ""
+    expected = (os.getenv("DEMO_ACCESS_CODE") or "").strip()
+    accepted = (len(expected) >= DEMO_CODE_MIN_LENGTH
+                and hmac.compare_digest(code.encode("utf-8"), expected.encode("utf-8")))
+    return jsonify({"unlimited": bool(accepted)})
+
+
 # "Ask the teacher" answers are for ages 3-6: two or three short sentences. Short answers also
 # make the voice start sooner, because speech time grows with the length of the text.
 AI_ANSWER_MAX_TOKENS = 120
