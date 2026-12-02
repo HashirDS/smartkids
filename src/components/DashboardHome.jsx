@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isLessonHidden } from '../flags';
 import StudentQuizBanner from './StudentQuizBanner';
 import { useT } from '../i18n';
 import RewardsStrip from './rewards/RewardsStrip';
@@ -74,7 +75,7 @@ const DashboardHome = ({ onSelectContent }) => {
     { id: 'science', glyph: '🔬', color: 'bg-gradient-to-br from-violet-400 to-purple-600' },
     { id: 'animals', glyph: '🦁', color: 'bg-gradient-to-br from-orange-400 to-amber-600' },
      // Add more cards here if needed
-  ];
+  ].filter((card) => !isLessonHidden(card.id));
   // --- End of Combined Data ---
 
   return (

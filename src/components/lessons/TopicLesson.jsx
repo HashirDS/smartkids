@@ -3,12 +3,30 @@ import useProgressTracker from '../../hooks/useProgressTracker';
 import { speak, stopSpeaking } from '../../i18n/speak';
 import { ISLAMIC_REVIEWED, TOPIC_LESSONS, itemCount } from '../../data/topics';
 import { topicPraise } from '../../data/lessonLines';
+import { isLessonHidden } from '../../flags';
 import { Button, Tabs } from '../ui/Kit';
 import '../landing/landing.css';
 
 // Islamic studies, Science and Animals: topic tabs with picture cards.
 // Tap a card to hear it; "I learned it!" saves "<topic>:<id>" to progress.
 const TopicLesson = ({ lesson }) => {
+  // Content waiting for review is not shown unless SHOW_UNREVIEWED_CONTENT is on (see src/flags.js).
+  if (isLessonHidden(lesson)) return <LessonNotAvailable />;
+  return <TopicLessonContent lesson={lesson} />;
+};
+
+const LessonNotAvailable = () => (
+  <div className="landing flex min-h-[60vh] items-center justify-center px-4" dir="ltr" lang="en">
+    <div className="max-w-md rounded-3xl bg-white p-8 text-center shadow-[0_8px_0_rgba(30,42,85,0.12)]">
+      <div className="text-6xl" aria-hidden="true">📚</div>
+      <h1 className="landing-display mt-2 text-3xl font-bold text-[#1E2A55]">Coming soon!</h1>
+      <p className="mt-2 font-semibold text-[#4A5578]">This lesson is being checked by our teachers. Please pick another lesson.</p>
+      <a href="/child-dashboard" className="mt-5 inline-block rounded-full bg-[#FF8A3D] px-6 py-3 font-extrabold text-white">Back to lessons</a>
+    </div>
+  </div>
+);
+
+const TopicLessonContent = ({ lesson }) => {
   const data = TOPIC_LESSONS[lesson];
   const [topicKey, setTopicKey] = useState(data.topics[0].key);
   const [playing, setPlaying] = useState(null);

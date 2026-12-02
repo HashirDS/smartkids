@@ -1538,7 +1538,18 @@ def submit_assessment():
 
 
 
-QUIZ_CATEGORIES = ["abc", "numbers", "shapes", "colors", "fruits", "flags", "urdu", "arabic", "islamic", "science", "animals"]
+def show_unreviewed_content():
+    """SHOW_UNREVIEWED_CONTENT: content still waiting for an expert's review (Islamic Studies) is
+    hidden on Vercel (production and preview) unless this is set to true. Local runs show it."""
+    raw = (os.getenv("SHOW_UNREVIEWED_CONTENT") or "").strip().lower()
+    if raw:
+        return raw in ("1", "true", "yes", "on")
+    return not os.getenv("VERCEL")
+
+
+UNREVIEWED_LESSONS = {"islamic"}
+ALL_QUIZ_CATEGORIES = ["abc", "numbers", "shapes", "colors", "fruits", "flags", "urdu", "arabic", "islamic", "science", "animals"]
+QUIZ_CATEGORIES = [c for c in ALL_QUIZ_CATEGORIES if show_unreviewed_content() or c not in UNREVIEWED_LESSONS]
 
 def _lesson_count(user_id, category):
     if not ObjectId.is_valid(str(user_id)):

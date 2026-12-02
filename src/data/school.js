@@ -1,3 +1,5 @@
+import { visibleLessons } from '../flags';
+
 // Shared lists for school, class and lesson screens.
 export const LEVELS = [
   { key: 'preschool', label: 'Preschool' },
@@ -8,7 +10,7 @@ export const LEVELS = [
 
 export const levelLabel = (key) => LEVELS.find((l) => l.key === key)?.label || key || '';
 
-export const LESSONS = [
+export const LESSONS = visibleLessons([
   { key: 'abc', label: 'ABC' },
   { key: 'numbers', label: 'Numbers' },
   { key: 'shapes', label: 'Shapes' },
@@ -23,4 +25,4 @@ export const LESSONS = [
   { key: 'science', label: 'Science' },
   { key: 'animals', label: 'Animals' },
   { key: 'quiz', label: 'Quiz' },
-];
+]);
