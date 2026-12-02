@@ -78,7 +78,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 # so only local development and any origins listed in CORS_ORIGINS are allowed.
 _cors_origins = [r"http://localhost(:\d+)?", r"http://127\.0\.0\.1(:\d+)?"]
 _cors_origins += [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
-CORS(app, origins=_cors_origins, expose_headers=["Visemes"])
+CORS(app, origins=_cors_origins, expose_headers=["Visemes", "Voice-Playback-Rate"])
 
 @app.after_request
 def add_security_headers(response):
@@ -813,8 +813,11 @@ def ask_ai():
 # -----------------------------------------------------
 # --- /api/tts Route (Azure TTS with SSML for speed) ---
 # -----------------------------------------------------
-from tts_voices import TTS_MALE_VOICES, TTS_VOICES  # shared with scripts/generate_lesson_audio.py
+from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml  # shared with scripts/generate_lesson_audio.py
 GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
+
+
+FALLBACK_VOICE_PLAYBACK_RATE = "0.8"
 
 
 def _gtts_audio(text, lang):
@@ -823,8 +826,12 @@ def _gtts_audio(text, lang):
         from gtts import gTTS as GoogleTTS
         buf = io.BytesIO()
         GoogleTTS(text=text, lang=GTTS_LANGS.get(lang, "en"), slow=lang != "en").write_to_fp(buf)
-        return Response(buf.getvalue(), mimetype="audio/mpeg",
-                        headers={"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"})
+        headers = {"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"}
+        if lang not in ("ur", "ar"):
+            # The free English voice has only one speed, and it is too fast for new learners.
+            # Ask the page to play it slower (Urdu and Arabic already use the voice's slow mode).
+            headers["Voice-Playback-Rate"] = FALLBACK_VOICE_PLAYBACK_RATE
+        return Response(buf.getvalue(), mimetype="audio/mpeg", headers=headers)
     except Exception as e:
         report_error("gTTS fallback failed", e)
         return Response("Speech is not available right now.", status=502)
@@ -862,11 +869,8 @@ def get_tts():
     # Without the Azure Speech SDK (kept out of the Vercel bundle for size),
     # use the Azure TTS REST API: same voices, but no lip-sync visemes.
     if speechsdk is None:
-        ssml = (
-            '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
-            f'xml:lang="{ssml_lang}">'
-            f'<voice name="{voice_name}"><prosody rate="-20.0%">{text}</prosody></voice></speak>'
-        )
+        # Speed and pauses for young learners are set in tts_voices.py (build_ssml escapes the text).
+        ssml = build_ssml(raw_text, ssml_lang, voice_name)
         try:
             tts_res = requests.post(
                 f"https://{SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1",
@@ -918,17 +922,7 @@ def get_tts():
         synthesizer.viseme_received.connect(viseme_received_handler)
 
         # 4. SSML (ONLY voice name updated)
-        ssml_string = f"""
-        <speak version="1.0"
-               xmlns="http://www.w3.org/2001/10/synthesis"
-               xml:lang="{ssml_lang}">
-            <voice name="{voice_name}">
-                <prosody rate="-20.0%">
-                    {text}
-                </prosody>
-            </voice>
-        </speak>
-        """
+        ssml_string = build_ssml(raw_text, ssml_lang, voice_name)
 
         print(f"Starting TTS synthesis (with SSML) for text: {text[:50]}...")
 

@@ -89,3 +89,15 @@ export const mouthOpenAt = (envelope, seconds) => {
   const value = envelope[Math.floor((seconds * 1000) / ENVELOPE_STEP_MS)] || 0;
   return value < 0.08 ? 0 : Math.min(1, value * 1.4);
 };
+
+// When the main teacher voice is unavailable the server sends a fallback voice that only has
+// one, fast speed, and asks the page to play it slower with this response header.
+export const applyPlaybackRate = (audio, response) => {
+  const rate = Number(response?.headers?.get?.("Voice-Playback-Rate"));
+  if (rate >= 0.5 && rate <= 1) {
+    audio.preservesPitch = true;
+    audio.defaultPlaybackRate = rate;
+    audio.playbackRate = rate;
+  }
+  return audio;
+};
