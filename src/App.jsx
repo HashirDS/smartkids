@@ -40,6 +40,7 @@ const ParentDashboard = lazyPage(() => import('./components/parent/ParentDashboa
 // Labs (ported from the AI & Robotics 360 site); each loads only when opened.
 const Labs = lazyPage(() => import('./components/labs/Labs.jsx'));
 const RoboticsLabPage = lazyPage(() => import('./components/labs/Labs.jsx').then((m) => ({ default: m.RoboticsLabPage })));
+const RobotArena = lazyPage(() => import('./components/labs/RobotArena.jsx'));
 const AILabPage = lazyPage(() => import('./components/labs/Labs.jsx').then((m) => ({ default: m.AILabPage })));
 const Experience = lazyPage(() => import('./components/Experience.jsx').then((m) => ({ default: m.Experience })));
 
@@ -159,6 +160,7 @@ function App() {
         {/* Labs */}
         <Route path="/labs" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><Labs /></ProtectedRoute>} />
         <Route path="/labs/robotics" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><RoboticsLabPage /></ProtectedRoute>} />
+        <Route path="/labs/arena" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><RobotArena /></ProtectedRoute>} />
         <Route path="/labs/ai" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><AILabPage /></ProtectedRoute>} />
 
         {/* Schools */}

@@ -14,6 +14,13 @@ const HOME_BY_ROLE = {
 
 const LABS = [
   {
+    to: '/labs/arena',
+    icon: '🕹️',
+    title: '3D Robot Arena',
+    text: 'Drive a 3D robot to the star, then write a program of blocks and watch the robot run it.',
+    color: 'from-orange-500 to-pink-500',
+  },
+  {
     to: '/labs/robotics',
     icon: '🤖',
     title: 'Robotics Lab',
@@ -61,7 +68,7 @@ const Labs = () => {
         <p className="mb-8 text-lg font-semibold text-[#1E2A55]/80">
           Try things out yourself. These labs are best for older children, or with a teacher.
         </p>
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {LABS.map((lab) => (
             <button
               key={lab.to}
