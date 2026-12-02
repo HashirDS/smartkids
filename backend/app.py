@@ -59,6 +59,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 from monitoring import init_sentry, log, report_error, system_status
 from child_safety import AI_SAFETY_RULES, filter_ai_response, names_for_session, redact_for_ai
+from text_clean import limit_words, speech_text, strip_markdown
 SENTRY_ON = init_sentry()
 
 # Initialize the Flask application
@@ -733,6 +734,12 @@ def is_response_valid(user_prompt, response_text):
 
     return True
 
+# "Ask the teacher" answers are for ages 3-6: two or three short sentences. Short answers also
+# make the voice start sooner, because speech time grows with the length of the text.
+AI_ANSWER_MAX_TOKENS = 120
+AI_ANSWER_MAX_WORDS = 60
+
+
 @app.route('/api/ai', methods=['GET'])
 def ask_ai():
     question = redact_for_ai(request.args.get('question', '').strip()[:500])
@@ -750,18 +757,26 @@ def ask_ai():
     
     RULES:
     1. Answer the question DIRECTLY.
-    2. If asked for a list (like months or ABCs), LIST THEM ALL.
-    3. Keep it simple and fun using Emojis 🌟.
-    4. Do not just say "Task completed". Actually teach the topic.
+    2. Answer in TWO or THREE short sentences, about 40 words at most. Use easy words a 4-year-old knows.
+    3. If asked for a list (like months or ABCs), LIST THEM ALL in one sentence, separated by commas.
+    4. Write PLAIN sentences only. NO markdown: no **bold**, no bullet points, no numbered lists,
+       no headings, no tables. The answer is read aloud to the child.
+    5. Keep it fun. You may add one or two emojis 🌟.
+    6. Do not just say "Task completed". Actually teach the topic.
     
     Example:
     User: "Teach me 12 months"
     Teacher: "Here they are! January, February, March, April, May, June, July, August, September, October, November, December! 📅"
+
+    Example:
+    User: "What is a robot?"
+    Teacher: "A robot is a machine that can move and do jobs for people. 🤖 Some robots clean the floor, and some help build cars!"
     """ + AI_SAFETY_RULES
 
-    text, model = ask_llm(system_instruction_text, question, max_tokens=300, temperature=0.6)
+    text, model = ask_llm(system_instruction_text, question, max_tokens=AI_ANSWER_MAX_TOKENS, temperature=0.6)
     if text:
-        text = clean_tutor_response(text)
+        # The model is told to write plain, short sentences; this makes sure of it.
+        text = limit_words(strip_markdown(clean_tutor_response(text)), AI_ANSWER_MAX_WORDS)
     if text and is_response_valid(question, text):
         return jsonify({"text": text, "source": "groq", "model": model})
 
@@ -795,6 +810,8 @@ def get_tts():
         return Response("Missing text parameter for TTS.", status=400)
     if rate_limited(f"tts:{client_ip()}", 60, 600):
         return Response("Too many requests. Please wait a few minutes.", status=429)
+    # The voice must not read markdown marks or emoji aloud. If nothing is left (emoji only), keep the text.
+    text = speech_text(text) or text
     raw_text = text
     tts_lang = request.args.get("lang", "en")
     if not SPEECH_KEY or not SPEECH_REGION:
@@ -1415,7 +1432,7 @@ def chat_assistant():
         # --- 2. AI ANSWER (Groq, see ask_llm) ---
         bot_response, model = ask_llm(system_prompt, user_message, max_tokens=150, temperature=0.7)
         if bot_response:
-            return jsonify({"reply": bot_response, "source": "groq", "model": model, "type": "ai"})
+            return jsonify({"reply": strip_markdown(bot_response), "source": "groq", "model": model, "type": "ai"})
 
         # --- 3. FALLBACK: RULE BASED ---
         # If the AI fails, use pre-written answers so the user never gets an error.
