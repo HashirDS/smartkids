@@ -45,7 +45,6 @@ class FakeGroq:
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
     teach._slo_cache.clear()
-    teach._lesson_cache.clear()
     monkeypatch.setattr(backend, "GROQ_MODELS", ["openai/gpt-oss-120b"])
     monkeypatch.setattr(backend, "report_error", lambda message, exc=None: None)
 
@@ -94,11 +93,33 @@ def test_slo_link_returns_a_short_clean_lesson(client, monkeypatch, air360):
     assert air360 == ["https://airobotics360.com/api/curriculum/qr/" + SLO]
 
 
-def test_slo_lesson_is_cached_so_a_second_scan_costs_nothing(client, monkeypatch, air360):
+def test_slo_lesson_is_saved_so_a_second_scan_costs_nothing(client, db, monkeypatch, air360):
     fake = use_groq(monkeypatch, GOOD_LESSON)
     first = client.get(f"/api/teach/slo/{SLO}", headers={"X-Real-Ip": "10.2.0.2"}).get_json()
+    teach._slo_cache.clear()                                  # a new server process has no memory
     second = client.get(f"/api/teach/slo/{SLO}", headers={"X-Real-Ip": "10.2.0.2"}).get_json()
     assert first == second and len(fake.calls) == 1 and len(air360) == 1
+    assert db.teach_lessons.count_documents({}) == 1
+
+    # the saved lesson still answers when the AI and the books site are both down
+    monkeypatch.setattr(backend, "groq_client", None)
+    monkeypatch.setattr(teach.requests, "get", lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("down")))
+    assert client.get(f"/api/teach/slo/{SLO}", headers={"X-Real-Ip": "10.2.0.2"}).get_json() == first
+
+
+def test_old_saved_lessons_are_prepared_again(client, db, monkeypatch, air360):
+    from datetime import datetime, timedelta
+    fake = use_groq(monkeypatch, GOOD_LESSON)
+    client.get(f"/api/teach/slo/{SLO}", headers={"X-Real-Ip": "10.2.0.8"})
+    db.teach_lessons.update_one({"_id": SLO}, {"$set": {"saved_at": datetime.utcnow() - timedelta(days=teach.LESSON_KEEP_DAYS + 1)}})
+    client.get(f"/api/teach/slo/{SLO}", headers={"X-Real-Ip": "10.2.0.8"})
+    assert len(fake.calls) == 2
+
+
+def test_the_book_summary_fallback_is_not_saved(client, db, monkeypatch, air360):
+    monkeypatch.setattr(backend, "groq_client", None)
+    client.get(f"/api/teach/slo/{SLO}", headers={"X-Real-Ip": "10.2.0.9"})
+    assert db.teach_lessons.count_documents({}) == 0
 
 
 def test_slo_without_ai_reads_the_books_own_summary(client, monkeypatch, air360):
