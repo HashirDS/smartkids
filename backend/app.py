@@ -99,7 +99,7 @@ else:
         db = client[os.getenv("MONGO_DB_NAME", "smart_tutor")]
         print("Successfully connected to MongoDB.")
     except Exception as e:
-        print(f"Error connecting to MongoDB: {e}")
+        report_error("Error connecting to MongoDB", e)
         db = None
 
 SESSION_DAYS = 30
@@ -115,7 +115,7 @@ if db is not None:
         if moved:
             print(f"Moved {moved} existing users into the default school.")
     except Exception as e:
-        print(f"Could not create indexes / migrate: {e}")
+        report_error("Could not create indexes / migrate", e)
 
 def issue_token(user_id, user_type):
     token = secrets.token_urlsafe(32)
@@ -176,7 +176,7 @@ def rate_limited(key, limit, window_seconds):
         )
         return doc.get("count", 0) > limit
     except Exception as e:
-        print(f"Rate limit check failed: {e}")
+        report_error("Rate limit check failed", e)
         return False
 
 def too_many_requests():
@@ -390,7 +390,7 @@ def register_user():
         result = db.users.insert_one(user)
         user_id = str(result.inserted_id)
     except Exception as e:
-        print(f"MongoDB insert error: {e}")
+        report_error("MongoDB insert error", e)
         return jsonify({"message": "Database write error during registration"}), 500
     assign_to_default(db, user_id, user_type)
 
@@ -407,7 +407,7 @@ def register_user():
         try:
             db.progress.insert_one(initial_progress)
         except Exception as e:
-            print(f"Warning: Failed to initialize progress doc: {e}")
+            report_error("Warning: Failed to initialize progress doc", e)
     if pending_teacher:
         return jsonify({
             "message": "Account created! An administrator will approve your teacher account, then you can log in.",
@@ -533,7 +533,7 @@ def get_my_progress():
             return jsonify({"message": "Child progress not found"}), 404
         return jsonify(progress_data), 200
     except Exception as e:
-        print(f"Error fetching own progress: {e}")
+        report_error("Error fetching own progress", e)
         return jsonify({"error": "Failed to fetch progress"}), 500
 
 @app.route("/api/progress/summary/<user_id>", methods=["GET"])
@@ -549,7 +549,7 @@ def get_child_progress(user_id):
         if not progress_data: return jsonify({"message": "Child progress not found"}), 404
         return jsonify(progress_data), 200
     except Exception as e:
-        print(f"Error fetching progress: {e}")
+        report_error("Error fetching progress", e)
         return jsonify({"error": "Failed to fetch progress"}), 500
 
 @app.route("/api/progress/all_children", methods=["GET"])
@@ -570,7 +570,7 @@ def get_all_child_progress():
                 progress["completed_items"] = {}
         return jsonify(all_progress), 200
     except Exception as e:
-        print(f"Error fetching all progress: {e}")
+        report_error("Error fetching all progress", e)
         return jsonify({"error": "Failed to fetch all progress"}), 500
 
 @app.route("/api/progress/mark_item_complete", methods=["PUT"])
@@ -622,7 +622,7 @@ def mark_item_complete():
         record_activity(db, user_id)
         return jsonify({"message": "Progress updated successfully"}), 200
     except Exception as e:
-        print(f"Error updating progress: {e}")
+        report_error("Error updating progress", e)
         return jsonify({"error": "Failed to update progress"}), 500
 
 # -----------------------------------------------------
@@ -785,7 +785,7 @@ def _gtts_audio(text, lang):
         return Response(buf.getvalue(), mimetype="audio/mpeg",
                         headers={"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"})
     except Exception as e:
-        print(f"gTTS fallback failed: {e}")
+        report_error("gTTS fallback failed", e)
         return Response("Speech is not available right now.", status=502)
 
 @app.route('/api/tts', methods=['GET'])
@@ -837,7 +837,7 @@ def get_tts():
                 timeout=20,
             )
             if tts_res.status_code != 200:
-                print(f"Azure TTS REST error {tts_res.status_code}: {tts_res.text[:200]}")
+                report_error(f"Azure TTS REST error {tts_res.status_code}: {tts_res.text[:200]}")
                 return _gtts_audio(raw_text, tts_lang)
             return Response(
                 tts_res.content,
@@ -845,7 +845,7 @@ def get_tts():
                 headers={"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"},
             )
         except Exception as e:
-            print(f"Azure TTS REST failed: {e}")
+            report_error("Azure TTS REST failed", e)
             return _gtts_audio(raw_text, tts_lang)
 
     try:
@@ -909,16 +909,15 @@ def get_tts():
 
         elif result.reason == speechsdk.ResultReason.Canceled:
             cancellation = result.cancellation_details
-            print(f"Speech synthesis canceled: {cancellation.reason} {cancellation.error_details}")
+            report_error(f"Speech synthesis canceled: {cancellation.reason} {cancellation.error_details}")
             return Response("Speech is not available right now.", status=500)
 
         else:
-            print(f"Unexpected TTS result reason: {result.reason}")
+            report_error(f"Unexpected TTS result reason: {result.reason}")
             return Response("Speech is not available right now.", status=500)
 
     except Exception as e:
-        import traceback
-        print(traceback.format_exc())
+        report_error("Azure TTS synthesis failed", e)
         return Response("Speech is not available right now.", status=500)
 
     
@@ -1012,8 +1011,8 @@ def analyze_speech():
 
         try:
             recognized_text = dg_data["results"]["channels"][0]["alternatives"][0]["transcript"].strip()
-        except:
-            recognized_text = ""
+        except (KeyError, IndexError, TypeError, AttributeError):
+            recognized_text = ""  # no speech recognised: handled just below
 
         print(f"🗣️ Recognized: '{recognized_text}'")
 
@@ -1080,7 +1079,7 @@ def analyze_speech():
                 record_activity(db, user_id)
                 print(f"⭐ Score update OK for user {user_id}")
             except Exception as e:
-                print("⚠️ DB update failed:", e)
+                report_error("DB update failed", e)
 
         # ----------------------------
         # 6. TTS Reward (Using Free gTTS)
@@ -1111,7 +1110,7 @@ def analyze_speech():
             print("✅ gTTS Audio generated for reward")
 
         except Exception as e:
-            print(f"⚠️ gTTS failed ({e}), falling back to browser TTS")
+            report_error("gTTS failed, falling back to browser TTS", e)
             reward_audio = None
             use_browser_tts = True
         
@@ -1138,7 +1137,7 @@ def analyze_speech():
         }), 200
 
     except Exception as e:
-        print("❌ Error in /analyze_speech:", e)
+        report_error("Error in /analyze_speech", e)
         import traceback
         traceback.print_exc()
 
@@ -1190,7 +1189,7 @@ def generate_audio():
         })
         
     except Exception as e:
-        print(f"Audio generation error: {e}")
+        report_error("Audio generation error", e)
         return jsonify({"error": "Audio generation failed"}), 500
 
 # ---------------- POEM GENERATION (LLAMA-3 via GROQ) ----------------
@@ -1240,7 +1239,7 @@ RULES:
         }), 200
 
     except Exception as e:
-        print("Poem generation error:", e)
+        report_error("Poem generation error", e)
         return jsonify({
             "error": "Poem generation failed. Please try again."
         }), 500
@@ -1255,7 +1254,7 @@ def health():
             db.command("ping")
             db_ok = True
         except Exception as e:
-            print(f"Health check DB ping failed: {e}")
+            report_error("Health check DB ping failed", e)
     status = system_status()
     return jsonify({"status": "ok" if db_ok else "degraded", "database": db_ok,
                     "version": status["version"], "environment": status["environment"],
@@ -1275,6 +1274,17 @@ def admin_system_status():
         except Exception:
             db_ok = False
     return jsonify({**system_status(), "database": db_ok}), 200
+
+
+@app.route('/api/admin/sentry-test', methods=['POST'])
+def sentry_test():
+    """Sends one harmless test error, so an admin can confirm Sentry receives events from this deployment."""
+    denied = reject_unless("admin")
+    if denied:
+        return denied
+    environment = os.getenv("VERCEL_ENV") or "local"
+    report_error(f"Sentry test from the {environment} deployment", RuntimeError("AI Tutor Sentry test (safe to ignore)"))
+    return jsonify({"sent": bool(SENTRY_ON), "environment": environment})
 
 
 @app.route('/api/status', methods=['GET'])
@@ -1352,7 +1362,7 @@ def get_speech_analytics(user_id):
         return jsonify(response_data)
         
     except Exception as e:
-        print(f"Error fetching speech analytics: {e}")
+        report_error("Error fetching speech analytics", e)
         return jsonify({"error": "Failed to fetch speech analytics"}), 500
 
 # -----------------------------------------------------
@@ -1431,7 +1441,7 @@ def chat_assistant():
         })
 
     except Exception as e:
-        print(f"❌ Critical Chat Error: {e}")
+        report_error("Critical Chat Error", e)
         return jsonify({"reply": "I'm having a little nap... 😴 Try again in a minute!", "source": "error"}), 500
   # =============================================================
 # --- START: NEW QUIZ SYSTEM ENDPOINTS (Teacher & Student) ---
@@ -1532,7 +1542,7 @@ def submit_assessment():
         }), 201
 
     except Exception as e:
-        print(f"Error saving assessment: {e}")
+        report_error("Error saving assessment", e)
         return jsonify({"message": "Server error while saving assessment"}), 500
 
 
@@ -1812,7 +1822,7 @@ def get_students():
         return jsonify({"students": students_list}), 200
     
     except Exception as e:
-        print(f"Error fetching students: {e}")
+        report_error("Error fetching students", e)
         return jsonify({"message": "Server error"}), 500
 
 # ====================================================================
@@ -1876,7 +1886,7 @@ def get_adaptive_questions(user_id):
         return chosen_categories
 
     except Exception as e:
-        print(f"AI Logic Error: {e}")
+        report_error("AI Logic Error", e)
         return ['abc', 'numbers'] * 5
 
 # ====================================================================
@@ -1900,7 +1910,7 @@ def recommend_quiz(user_id):
             "focus_areas": recommended_topics
         }), 200
     except Exception as e:
-        print(f"Recommendation error: {e}")
+        report_error("Recommendation error", e)
         return jsonify({"error": "Could not build recommendations"}), 500
 
 
@@ -2002,7 +2012,7 @@ def get_quiz_analytics(user_id):
         }), 200
 
     except Exception as e:
-        print(f"Analytics Error: {e}")
+        report_error("Analytics Error", e)
         return jsonify({"message": "Could not load quiz analytics"}), 500
 
 # ========================================================
@@ -2056,7 +2066,7 @@ def verify_student_access():
             return jsonify({"success": False, "message": "Incorrect Password"}), 401
 
     except Exception as e:
-        print(f"Auth Error: {e}")
+        report_error("Auth Error", e)
         return jsonify({"success": False, "message": "Server Error"}), 500
 
 # ====================================================================
@@ -2110,11 +2120,11 @@ def generate_ai_quiz(topic, difficulty):
                     return data[key]
             
         # If structure is weird, return None to trigger fallback
-        print("⚠️ AI JSON Structure Invalid")
+        report_error("AI quiz: the model returned JSON in an unexpected shape")
         return None
 
     except Exception as e:
-        print(f"⚠️ AI Generation Failed: {e}")
+        report_error("AI Generation Failed", e)
         return None # Return None -> Backend will switch to Static Quiz
 
 # ====================================================================
@@ -2141,7 +2151,7 @@ def generate_custom_ai_quiz():
         }), 200
 
     except Exception as e:
-        print(f"Endpoint Error: {e}")
+        report_error("Endpoint Error", e)
         return jsonify({"error": "Quiz generation failed"}), 500
 # ==========================================================
 # ADMIN DASHBOARD: OVERVIEW STATS
@@ -2173,7 +2183,7 @@ def admin_stats():
         }), 200
 
     except Exception as e:
-        print("Admin stats error:", e)
+        report_error("Admin stats error", e)
         return jsonify({"error": "Failed to load admin stats"}), 500
 
 # ==========================================================
@@ -2221,7 +2231,7 @@ def admin_get_users():
         return jsonify(users), 200
 
     except Exception as e:
-        print("Admin users error:", e)
+        report_error("Admin users error", e)
         return jsonify({"error": "Failed to fetch users"}), 500
 # ==========================================================
 # ADMIN: DELETE USER
@@ -2246,7 +2256,7 @@ def admin_delete_user(user_id):
         return jsonify({"message": "User deleted successfully"}), 200
 
     except Exception as e:
-        print("Delete user error:", e)
+        report_error("Delete user error", e)
         return jsonify({"error": "Failed to delete user"}), 500
 # ==========================================================
 # ADMIN: RESTRICT / UNRESTRICT USER
@@ -2281,7 +2291,7 @@ def admin_toggle_restrict(user_id):
         }), 200
 
     except Exception as e:
-        print("Restrict user error:", e)
+        report_error("Restrict user error", e)
         return jsonify({"error": "Failed to update restriction"}), 500
 @app.route("/api/user/lesson-access/<user_id>", methods=["GET"])
 def get_lesson_access(user_id):
@@ -2308,7 +2318,8 @@ def get_lesson_access(user_id):
         return jsonify({
             "restricted_lessons": final_restricted
         })
-    except:
+    except Exception as e:
+        report_error("Error loading lesson access", e)
         return jsonify({"restricted_lessons": []})
 
 
@@ -2359,7 +2370,7 @@ def get_lesson_restrictions(user_id):
         }), 200
 
     except Exception as e:
-        print("Error loading restrictions:", e)
+        report_error("Error loading restrictions", e)
         return jsonify({"restricted_lessons": []}), 500
 
 @app.route("/api/admin/get-global-lesson-restrictions", methods=["GET"])
@@ -2372,7 +2383,7 @@ def get_global_lesson_restrictions():
         lessons = rule.get("restricted_lessons", []) if rule else []
         return jsonify({"restricted_lessons": lessons}), 200
     except Exception as e:
-        print("Error loading global restrictions:", e)
+        report_error("Error loading global restrictions", e)
         return jsonify({"restricted_lessons": []}), 500
 
 # Schools, classes, principals (see schools.py)

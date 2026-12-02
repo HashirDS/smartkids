@@ -16,6 +16,7 @@ import requests
 from flask import Response, jsonify, request
 from validators import email as valid_email
 
+from monitoring import report_error
 from rewards import rewards_for
 from schools import LEVEL_LABELS, can_view_student, create_student, kid_password, oid
 
@@ -217,7 +218,7 @@ def send_weekly_reports(db, base_url, now=None, dry_run=False):
                                 headers={"Authorization": f"Bearer {api_key}"})
             ok = res.status_code < 300
         except requests.RequestException as e:
-            print(f"Weekly email batch failed: {e}")
+            report_error("Weekly email batch failed", e)
             ok = False
         if ok:
             db.users.update_many({"_id": {"$in": ids}}, {"$set": {"last_weekly_report": now}})

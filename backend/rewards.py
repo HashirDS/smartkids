@@ -6,6 +6,7 @@
 * Badges: worked out from stickers, streaks and quizzes, so nothing extra is stored.
 """
 from datetime import datetime, timedelta
+from monitoring import report_error
 
 from flask import jsonify
 
@@ -53,7 +54,7 @@ def record_activity(db, user_id, now=None):
     try:
         db.progress.update_one({"_id": child_oid}, {"$addToSet": {"active_days": pk_today(now).isoformat()}})
     except Exception as e:
-        print(f"Could not record activity: {e}")
+        report_error("Could not record activity", e)
 
 
 def _parse_day(value):
