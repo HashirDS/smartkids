@@ -1,6 +1,7 @@
 import React from 'react';
 import LetterLesson from './LetterLesson';
 import { URDU_LETTERS, urduPhrase } from '../../data/urdu';
+import { urduPraise } from '../../data/lessonLines';
 
 // Urdu alphabet (حروفِ تہجی): each letter with a picture word, spoken "بے سے بلی".
 const UrduLesson = () => (
@@ -14,7 +15,7 @@ const UrduLesson = () => (
     font="font-urdu"
     color="#E0F1FF"
     phrase={urduPhrase}
-    praise={(l) => `شاباش! ${urduPhrase(l)}`}
+    praise={urduPraise}
     renderDetail={(l) => (
       <div className="mt-4 rounded-2xl bg-white/80 px-4 py-3">
         <span className="text-6xl" aria-hidden="true">{l.emoji}</span>

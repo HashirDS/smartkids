@@ -1,4 +1,6 @@
-import { teachers, useAITeacher } from "../hooks/useAITeacher";
+import { useAITeacher } from "../hooks/useAITeacher";
+import { modelUrl } from "../assets3d";
+import { mouthOpenAt } from "../lessonAudio";
 import { Html, useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
@@ -7,30 +9,31 @@ import { randInt } from "three/src/math/MathUtils";
 
 const ANIMATION_FADE_TIME = 0.5;
 
-// --- NEW AZURE ID TO RPM VISEME MAP ---
+// Azure viseme id -> Ready Player Me mouth shape. The names must match the model's morph
+// targets exactly (viseme_sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U).
 const AZURE_ID_TO_RPM_VISEME = {
   0: "viseme_sil",
-  1: "viseme_AA",
-  2: "viseme_IH",
-  3: "viseme_i",
-  4: "viseme_u",
-  5: "viseme_o",
-  6: "viseme_AE",
-  7: "viseme_E",
-  8: "viseme_o",
-  9: "viseme_o",
-  10: "viseme_ER",
-  11: "viseme_L",
-  12: "viseme_R",
-  13: "viseme_W",
-  14: "viseme_PP",
-  15: "viseme_FF",
-  16: "viseme_TH",
-  17: "viseme_S",
-  18: "viseme_kk",
-  19: "viseme_T",
-  20: "viseme_CH",
-  21: "viseme_TH",
+  1: "viseme_aa",
+  2: "viseme_aa",
+  3: "viseme_O",
+  4: "viseme_E",
+  5: "viseme_RR",
+  6: "viseme_I",
+  7: "viseme_U",
+  8: "viseme_O",
+  9: "viseme_aa",
+  10: "viseme_O",
+  11: "viseme_aa",
+  12: "viseme_kk",
+  13: "viseme_RR",
+  14: "viseme_nn",
+  15: "viseme_SS",
+  16: "viseme_CH",
+  17: "viseme_TH",
+  18: "viseme_FF",
+  19: "viseme_DD",
+  20: "viseme_kk",
+  21: "viseme_PP",
 };
 
 export function Teacher({ teacher, ...props }) {
@@ -40,7 +43,7 @@ export function Teacher({ teacher, ...props }) {
   const isRpm = teacher === "rpm";
 
   // Model Loading
-  const { scene } = useGLTF(`/models/Teacher_${teacher}.glb`);
+  const { scene } = useGLTF(modelUrl(`Teacher_${teacher}`));
 
   useEffect(() => {
     scene.traverse((child) => {
@@ -62,7 +65,7 @@ export function Teacher({ teacher, ...props }) {
 
   const currentMessage = useAITeacher((state) => state.currentMessage);
   const loading = useAITeacher((state) => state.loading);
-  const { animations } = useGLTF(`/models/animations_${teacher}.glb`);
+  const { animations } = useGLTF(modelUrl(`animations_${teacher}`));
   const { actions, mixer } = useAnimations(animations, group);
   const [animation, setAnimation] = useState("Idle");
 
@@ -119,6 +122,18 @@ export function Teacher({ teacher, ...props }) {
       for (let i = 0; i <= 21; i++) {
         lerpMorphTarget(i, 0, 0.1);
       }
+    }
+
+    // Live answers without lip-sync data: open the mouth with the loudness of the voice.
+    if (
+      currentMessage?.audioPlayer &&
+      !currentMessage.visemes?.length &&
+      currentMessage.mouth &&
+      !currentMessage.audioPlayer.paused
+    ) {
+      const open = mouthOpenAt(currentMessage.mouth, currentMessage.audioPlayer.currentTime);
+      // Azure viseme 1 is the open "aa" mouth (index 1 on the older models, viseme_aa on RPM).
+      lerpMorphTarget(isRpm ? AZURE_ID_TO_RPM_VISEME[1] : 1, open, 0.35);
     }
 
     if (
@@ -220,9 +235,3 @@ export function Teacher({ teacher, ...props }) {
     </group>
   );
 }
-
-// ⚠️ IMPORTANT: Update your `useAITeacher.js` hook to include "rpm" in the `teachers` array.
-teachers.forEach((teacher) => {
-  useGLTF.preload(`/models/Teacher_${teacher}.glb`);
-  useGLTF.preload(`/models/animations_${teacher}.glb`);
-});

@@ -6,3 +6,4 @@ accounts/
 backend/.env
 **/__pycache__/
 *.pyc
+assets-source/

@@ -1,6 +1,4 @@
 import json
-import sys
-import types
 
 from conftest import PASSWORD, auth
 from test_schools import add_student, school_a  # noqa: F401  (fixture)
@@ -42,8 +40,7 @@ class FakeGroq:
 def test_chat_sends_no_child_name_and_has_safety_rules(client, make_user, monkeypatch):
     kid = make_user("zara@test.local", first="Zara", last="Khan")
     fake = FakeGroq("Hi there! A is for Apple! 🍎")
-    monkeypatch.setenv("GROQ_API_KEY", "test")
-    monkeypatch.setitem(sys.modules, "groq", types.SimpleNamespace(Groq=lambda api_key: fake))
+    monkeypatch.setattr(backend, "groq_client", fake)  # every AI call goes through ask_llm()
     r = client.post("/api/chat", headers=auth(kid["token"]),
                     json={"message": "I am Zara Khan, my mum's number is 03001234567"})
     assert r.status_code == 200
@@ -54,11 +51,10 @@ def test_chat_sends_no_child_name_and_has_safety_rules(client, make_user, monkey
 
 def test_unsafe_or_linked_ai_answers_are_replaced(client, make_user, monkeypatch):
     kid = make_user("kid@test.local")
-    monkeypatch.setenv("GROQ_API_KEY", "test")
-    monkeypatch.setitem(sys.modules, "groq", types.SimpleNamespace(Groq=lambda api_key: FakeGroq("You could buy a gun at www.shop.com")))
+    monkeypatch.setattr(backend, "groq_client", FakeGroq("You could buy a gun at www.shop.com"))
     reply = client.post("/api/chat", headers=auth(kid["token"]), json={"message": "hello"}).get_json()["reply"]
     assert reply == child_safety.SAFE_FALLBACK
-    monkeypatch.setitem(sys.modules, "groq", types.SimpleNamespace(Groq=lambda api_key: FakeGroq("Look at https://site.com for more colours!")))
+    monkeypatch.setattr(backend, "groq_client", FakeGroq("Look at https://site.com for more colours!"))
     reply = client.post("/api/chat", headers=auth(kid["token"]), json={"message": "hello"}).get_json()["reply"]
     assert "http" not in reply and "colours" in reply
 

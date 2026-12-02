@@ -1,38 +1,47 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import React from 'react';
+import React, { Suspense } from 'react';
+import { lazyPage } from './lazyPage.js';
+import PageLoading from './components/PageLoading.jsx';
 
 // Your existing components
 import Homepage from './components/Homepage.jsx';
-import LoginSignup from './components/LoginSignup.jsx';
-import ChildDashboard from './components/ChildDashboard.jsx';
-import TeacherDashboard from './components/TeacherDashboard.jsx';
-import GeneralCharacter from './components/GeneralCharacter.jsx';
-import TeachingInterface from './components/TeachingInterface.jsx';
-import { Experience } from './components/Experience.jsx';
-import VoiceEnabledWrapper from './components/voice/VoiceEnabledWrapper.jsx';
-import PoemsLesson from './components/PoemsLesson.jsx';
-import DrawingBoard from './components/DrawingBoard.jsx';
-import AbcLesson from './components/AbcLesson.jsx';
-import ShapesLesson from './components/ShapesLesson.jsx';
-import NumLesson from './components/NumLesson.jsx';
-import ColorsLesson from './components/ColorsLesson.jsx';
-import FlagsLesson from './components/FlagsLesson.jsx';
-import UrduLesson from './components/lessons/UrduLesson.jsx';
-import ArabicLesson from './components/lessons/ArabicLesson.jsx';
-import TopicLesson from './components/lessons/TopicLesson.jsx';
-import AdminDashboard from "./components/AdminDashboard.jsx";
-import MyProgress from "./components/MyProgress.jsx";
 import WhatsAppButton from './components/WhatsAppButton.jsx';
-import ClassroomDemo from './components/ClassroomDemo.jsx';
 import CookieBanner from './components/CookieBanner.jsx';
-import PrivacyPolicy from './components/legal/PrivacyPolicy.jsx';
-import TermsOfService from './components/legal/TermsOfService.jsx';
-import CookiePolicy from './components/legal/CookiePolicy.jsx';
-import ChildSafety from './components/legal/ChildSafety.jsx';
-import AdminSchools from './components/school/AdminSchools.jsx';
-import SchoolPage from './components/school/SchoolPage.jsx';
-import JoinPage from './components/parent/JoinPage.jsx';
-import ParentDashboard from './components/parent/ParentDashboard.jsx';
+
+// Every page except the landing page loads on demand, so the home page stays small
+// and three.js / the 3D classroom are only downloaded on the pages that use them.
+const LoginSignup = lazyPage(() => import('./components/LoginSignup.jsx'));
+const ChildDashboard = lazyPage(() => import('./components/ChildDashboard.jsx'));
+const TeacherDashboard = lazyPage(() => import('./components/TeacherDashboard.jsx'));
+const GeneralCharacter = lazyPage(() => import('./components/GeneralCharacter.jsx'));
+const TeachingInterface = lazyPage(() => import('./components/TeachingInterface.jsx'));
+const VoiceEnabledWrapper = lazyPage(() => import('./components/voice/VoiceEnabledWrapper.jsx'));
+const PoemsLesson = lazyPage(() => import('./components/PoemsLesson.jsx'));
+const DrawingBoard = lazyPage(() => import('./components/DrawingBoard.jsx'));
+const AbcLesson = lazyPage(() => import('./components/AbcLesson.jsx'));
+const ShapesLesson = lazyPage(() => import('./components/ShapesLesson.jsx'));
+const NumLesson = lazyPage(() => import('./components/NumLesson.jsx'));
+const ColorsLesson = lazyPage(() => import('./components/ColorsLesson.jsx'));
+const FlagsLesson = lazyPage(() => import('./components/FlagsLesson.jsx'));
+const UrduLesson = lazyPage(() => import('./components/lessons/UrduLesson.jsx'));
+const ArabicLesson = lazyPage(() => import('./components/lessons/ArabicLesson.jsx'));
+const TopicLesson = lazyPage(() => import('./components/lessons/TopicLesson.jsx'));
+const AdminDashboard = lazyPage(() => import('./components/AdminDashboard.jsx'));
+const MyProgress = lazyPage(() => import('./components/MyProgress.jsx'));
+const ClassroomDemo = lazyPage(() => import('./components/ClassroomDemo.jsx'));
+const PrivacyPolicy = lazyPage(() => import('./components/legal/PrivacyPolicy.jsx'));
+const TermsOfService = lazyPage(() => import('./components/legal/TermsOfService.jsx'));
+const CookiePolicy = lazyPage(() => import('./components/legal/CookiePolicy.jsx'));
+const ChildSafety = lazyPage(() => import('./components/legal/ChildSafety.jsx'));
+const AdminSchools = lazyPage(() => import('./components/school/AdminSchools.jsx'));
+const SchoolPage = lazyPage(() => import('./components/school/SchoolPage.jsx'));
+const JoinPage = lazyPage(() => import('./components/parent/JoinPage.jsx'));
+const ParentDashboard = lazyPage(() => import('./components/parent/ParentDashboard.jsx'));
+// Labs (ported from the AI & Robotics 360 site); each loads only when opened.
+const Labs = lazyPage(() => import('./components/labs/Labs.jsx'));
+const RoboticsLabPage = lazyPage(() => import('./components/labs/Labs.jsx').then((m) => ({ default: m.RoboticsLabPage })));
+const AILabPage = lazyPage(() => import('./components/labs/Labs.jsx').then((m) => ({ default: m.AILabPage })));
+const Experience = lazyPage(() => import('./components/Experience.jsx').then((m) => ({ default: m.Experience })));
 
 function ProtectedRoute({ children, allow }) {
   const isLoggedIn = localStorage.getItem("user");
@@ -50,6 +59,7 @@ function App() {
       <WhatsAppButton />
       <CookieBanner />
 
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         {/* Homepage & Auth */}
         <Route path="/" element={<Homepage />} />
@@ -146,6 +156,11 @@ function App() {
           <Route key={lesson} path={`/${lesson}-lesson`} element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><TopicLesson lesson={lesson} /></ProtectedRoute>} />
         ))}
 
+        {/* Labs */}
+        <Route path="/labs" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><Labs /></ProtectedRoute>} />
+        <Route path="/labs/robotics" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><RoboticsLabPage /></ProtectedRoute>} />
+        <Route path="/labs/ai" element={<ProtectedRoute allow={["child", "teacher", "principal", "admin"]}><AILabPage /></ProtectedRoute>} />
+
         {/* Schools */}
         <Route path="/admin/schools" element={<ProtectedRoute allow={["admin"]}><AdminSchools /></ProtectedRoute>} />
         <Route path="/school" element={<ProtectedRoute allow={["principal"]}><SchoolPage /></ProtectedRoute>} />
@@ -154,6 +169,7 @@ function App() {
         {/* Unknown addresses go back to the landing page instead of a blank screen */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </Router>
   );
 }

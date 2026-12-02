@@ -1,8 +1,9 @@
 import React from 'react';
 import AppNavbar from './AppNavbar';
 import { useT } from '../i18n';
+import { visibleLessons } from '../flags';
 
-const LESSONS = ['abc', 'numbers', 'shapes', 'colors', 'fruits', 'poems', 'drawing', 'flags', 'urdu', 'arabic', 'islamic', 'science', 'animals'];
+const LESSONS = visibleLessons(['abc', 'numbers', 'shapes', 'colors', 'fruits', 'poems', 'drawing', 'flags', 'urdu', 'arabic', 'islamic', 'science', 'animals']);
 
 // Student navbar: text tabs only; Log out and the language switch are inside the ☰ menu.
 const ChildNavbar = ({ onContentSelect, activeContent }) => {
@@ -22,6 +23,7 @@ const ChildNavbar = ({ onContentSelect, activeContent }) => {
       })),
     },
     { key: 'ai-teacher', label: t('nav.teacher3d'), href: '/ai-teacher' },
+    { key: 'labs', label: t('nav.labs'), to: '/labs' },
     { key: 'rewards', label: t('nav.rewards'), active: activeContent === 'rewards', onClick: () => select('rewards') },
     { key: 'progress', label: t('nav.myProgress'), to: '/my-progress' },
   ];

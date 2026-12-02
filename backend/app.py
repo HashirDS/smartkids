@@ -40,9 +40,7 @@ import os
 # Heavy SDKs stay optional so the Vercel function stays under the size limit.
 # Browser speech covers pronunciation when these packages are not installed.
 speechsdk = None
-replicate = None
 gTTS = None
-genai = None
 # --- NEW IMPORTS FOR SPEECH SYSTEM ---
 import tempfile
 import time
@@ -59,7 +57,7 @@ from werkzeug.utils import secure_filename
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
-from monitoring import init_sentry, system_status
+from monitoring import init_sentry, log, report_error, system_status
 from child_safety import AI_SAFETY_RULES, filter_ai_response, names_for_session, redact_for_ai
 SENTRY_ON = init_sentry()
 
@@ -101,7 +99,7 @@ else:
         db = client[os.getenv("MONGO_DB_NAME", "smart_tutor")]
         print("Successfully connected to MongoDB.")
     except Exception as e:
-        print(f"Error connecting to MongoDB: {e}")
+        report_error("Error connecting to MongoDB", e)
         db = None
 
 SESSION_DAYS = 30
@@ -117,7 +115,7 @@ if db is not None:
         if moved:
             print(f"Moved {moved} existing users into the default school.")
     except Exception as e:
-        print(f"Could not create indexes / migrate: {e}")
+        report_error("Could not create indexes / migrate", e)
 
 def issue_token(user_id, user_type):
     token = secrets.token_urlsafe(32)
@@ -178,7 +176,7 @@ def rate_limited(key, limit, window_seconds):
         )
         return doc.get("count", 0) > limit
     except Exception as e:
-        print(f"Rate limit check failed: {e}")
+        report_error("Rate limit check failed", e)
         return False
 
 def too_many_requests():
@@ -203,17 +201,16 @@ DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY")
 
 # --- GROQ CLIENT INITIALIZATION ---
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+groq_client = None
 if not GROQ_API_KEY:
-    print("⚠️ WARNING: GROQ_API_KEY not found in environment variables.")
-    groq_client = None
+    log.warning("GROQ_API_KEY is not set: AI answers will use the built-in fallback replies.")
 else:
     try:
         from groq import Groq
-        groq_client = Groq(api_key=GROQ_API_KEY)
-        print("✅ Groq client initialized successfully")
-    except ImportError:
-        print("⚠️ WARNING: Groq package not installed")
-        groq_client = None
+        groq_client = Groq(api_key=GROQ_API_KEY, timeout=12.0, max_retries=0)
+        log.info("Groq client ready.")
+    except Exception as e:
+        report_error("Groq client could not start", e)
 
 if not GEMINI_API_KEY:
     print("Warning: GEMINI_API_KEY not found in environment variables.")
@@ -393,7 +390,7 @@ def register_user():
         result = db.users.insert_one(user)
         user_id = str(result.inserted_id)
     except Exception as e:
-        print(f"MongoDB insert error: {e}")
+        report_error("MongoDB insert error", e)
         return jsonify({"message": "Database write error during registration"}), 500
     assign_to_default(db, user_id, user_type)
 
@@ -410,7 +407,7 @@ def register_user():
         try:
             db.progress.insert_one(initial_progress)
         except Exception as e:
-            print(f"Warning: Failed to initialize progress doc: {e}")
+            report_error("Warning: Failed to initialize progress doc", e)
     if pending_teacher:
         return jsonify({
             "message": "Account created! An administrator will approve your teacher account, then you can log in.",
@@ -536,7 +533,7 @@ def get_my_progress():
             return jsonify({"message": "Child progress not found"}), 404
         return jsonify(progress_data), 200
     except Exception as e:
-        print(f"Error fetching own progress: {e}")
+        report_error("Error fetching own progress", e)
         return jsonify({"error": "Failed to fetch progress"}), 500
 
 @app.route("/api/progress/summary/<user_id>", methods=["GET"])
@@ -552,7 +549,7 @@ def get_child_progress(user_id):
         if not progress_data: return jsonify({"message": "Child progress not found"}), 404
         return jsonify(progress_data), 200
     except Exception as e:
-        print(f"Error fetching progress: {e}")
+        report_error("Error fetching progress", e)
         return jsonify({"error": "Failed to fetch progress"}), 500
 
 @app.route("/api/progress/all_children", methods=["GET"])
@@ -573,7 +570,7 @@ def get_all_child_progress():
                 progress["completed_items"] = {}
         return jsonify(all_progress), 200
     except Exception as e:
-        print(f"Error fetching all progress: {e}")
+        report_error("Error fetching all progress", e)
         return jsonify({"error": "Failed to fetch all progress"}), 500
 
 @app.route("/api/progress/mark_item_complete", methods=["PUT"])
@@ -625,7 +622,7 @@ def mark_item_complete():
         record_activity(db, user_id)
         return jsonify({"message": "Progress updated successfully"}), 200
     except Exception as e:
-        print(f"Error updating progress: {e}")
+        report_error("Error updating progress", e)
         return jsonify({"error": "Failed to update progress"}), 500
 
 # -----------------------------------------------------
@@ -640,11 +637,65 @@ HF_MODEL_URL = "https://router.huggingface.co/hf-inference/models/Hashir124/phi-
 
 from flask import Flask, request, jsonify
 
-REPLICATE_MODEL_ID = "hashirds1/ashir:6b0013266a78c6c8890f033dbce522a9e6477cc8eb5af4ca2e2fb4b5d638be06"
-_groq_key = os.environ.get("GROQ_API_KEY")
-if _groq_key:
-    from groq import Groq
-    groq_client = Groq(api_key=_groq_key)
+# Groq chat models, tried in order. Groq retired llama-3.3-70b-versatile and llama-3.1-8b-instant
+# for free/developer keys on 16 Aug 2026 (console.groq.com/docs/deprecations), so the defaults are
+# the current production models. Override with GROQ_MODELS="model-a,model-b" without a code change.
+GROQ_MODELS = [m.strip() for m in os.getenv("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",") if m.strip()]
+
+
+def ask_llm(system, user, max_tokens=300, temperature=0.6, json_mode=False):
+    """One place for every AI text call. Returns (text, model), or (None, None) when no model answered.
+
+    Tries each model in GROQ_MODELS; the caller then uses its own rule-based fallback.
+    Callers must pass text through redact_for_ai() and include AI_SAFETY_RULES in `system`.
+    """
+    if not groq_client:
+        log.warning("ask_llm: no Groq client (GROQ_API_KEY missing), using the rule-based fallback.")
+        return None, None
+    messages = [{"role": "system", "content": system}]
+    if user:
+        messages.append({"role": "user", "content": user})
+    for model in GROQ_MODELS:
+        kwargs = {"model": model, "messages": messages, "temperature": temperature,
+                  "max_completion_tokens": max_tokens}
+        if model.startswith("openai/gpt-oss"):
+            # Reasoning models: keep thinking short and leave room for it on top of the answer.
+            kwargs["reasoning_effort"] = "low"
+            kwargs["max_completion_tokens"] = max_tokens + 600
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
+        try:
+            completion = groq_client.chat.completions.create(**kwargs)
+            text = (completion.choices[0].message.content or "").strip()
+            if not text:
+                raise ValueError("empty answer")
+            return text, model
+        except Exception as e:
+            report_error(f"ask_llm: Groq model {model} failed", e)
+    return None, None
+
+
+# Offline answers for "ask the teacher" when no AI model is reachable.
+RULE_BASED_ANSWERS = [
+    (("month",), "Here are the 12 months! January, February, March, April, May, June, July, August, September, October, November, December! 📅"),
+    (("day", "week"), "The days of the week are Sunday, Monday, Tuesday, Wednesday, Thursday, Friday and Saturday! 🌞"),
+    (("abc", "alphabet", "letter"), "Let's say our ABCs! A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z! 🔤"),
+    (("number", "count"), "Let's count together! 1, 2, 3, 4, 5, 6, 7, 8, 9, 10! 🔢"),
+    (("color", "colour"), "Here are some colours! Red, blue, yellow, green, orange, purple, pink, black and white! 🌈"),
+    (("shape",), "Here are some shapes! Circle, square, triangle, rectangle, star and heart! 🔺"),
+    (("fruit",), "Yummy fruits! Apple, banana, orange, mango and grapes! 🍎"),
+    (("animal",), "Animals are fun! A cat says meow, a dog says woof, and a cow says moo! 🐱"),
+    (("hello", " hi ", "salam"), "Hello, little friend! 👋 What do you want to learn today?"),
+]
+DEFAULT_RULE_ANSWER = "A is for Apple 🍎. B is for Ball 🏀. Ask me about letters, numbers, colours or animals!"
+
+
+def rule_based_answer(question):
+    q = f" {(question or '').lower()} "
+    for words, answer in RULE_BASED_ANSWERS:
+        if any(w in q for w in words):
+            return answer
+    return DEFAULT_RULE_ANSWER
 
 # --- HELPER: Clean Repetitive Text ---
 def clean_tutor_response(text):
@@ -708,82 +759,20 @@ def ask_ai():
     Teacher: "Here they are! January, February, March, April, May, June, July, August, September, October, November, December! 📅"
     """ + AI_SAFETY_RULES
 
-    # ---------------------------------------------------------
-    # 1. TRY REPLICATE (Custom Model)
-    # ---------------------------------------------------------
-    try:
-        print("🧠 Sending question to Replicate (hashirds/ashir)...")
-        import replicate as replicate_client
-        output = replicate_client.run(
-            REPLICATE_MODEL_ID,
-            input={
-                "prompt": f"{system_instruction_text}\nUser: {question}\nTeacher:",
-                "max_new_tokens": 150,      
-                "temperature": 0.5,         
-                "top_p": 0.9,
-                "repetition_penalty": 1.2,
-                "stop_sequences": ["User:", "\n\n", "Teacher:"] 
-            }
-        )
+    text, model = ask_llm(system_instruction_text, question, max_tokens=300, temperature=0.6)
+    if text:
+        text = clean_tutor_response(text)
+    if text and is_response_valid(question, text):
+        return jsonify({"text": text, "source": "groq", "model": model})
 
-        generated_text = "".join(output)
-
-        # Cleanup
-        if "Teacher:" in generated_text:
-            generated_text = generated_text.split("Teacher:")[-1].strip()
-        
-        generated_text = clean_tutor_response(generated_text)
-
-        # --- VALIDATION STEP ---
-        # If the answer is lazy (e.g. "12 months completed"), this returns False
-        if not is_response_valid(question, generated_text):
-            print(f"⚠️ Invalid Replicate Response detected: '{generated_text}'")
-            raise ValueError("Response failed validation check")
-        
-        return jsonify({"text": generated_text, "source": "replicate_custom"})
-
-    except Exception as e:
-        print(f" ")
-
-   
-    try:
-        if 'groq_client' not in globals() or not groq_client:
-            raise ValueError("Groq client not initialized")
-
-        print("phi-2")
-        
-        completion = groq_client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": system_instruction_text},
-                {"role": "user", "content": question}
-            ],
-            model="llama-3.3-70b-versatile",
-            temperature=0.6,
-            max_tokens=300, 
-            top_p=1.0
-        )
-
-        fallback_text = completion.choices[0].message.content.strip()
-        
-        # Apply the same cleaning to Llama 3 just in case
-        fallback_text = clean_tutor_response(fallback_text)
-        
-        print(f"✅ : {fallback_text[:50]}...")
-        return jsonify({"text": fallback_text, "source": "groq_llama3"})
-
-    except Exception as e:
-        print(f"❌ CRITICAL: Both models failed. {e}")
-        return jsonify({
-            "text": "A is for Apple 🍎. B is for Ball 🏀. Let's try again later!", 
-            "source": "error_fallback"
-        })
+    # Rule-based fallback: the child always gets a useful answer, never an error.
+    return jsonify({"text": rule_based_answer(question), "source": "error_fallback"})
 
 
 # -----------------------------------------------------
 # --- /api/tts Route (Azure TTS with SSML for speed) ---
 # -----------------------------------------------------
-TTS_VOICES = {"ur": ("ur-PK", "ur-PK-UzmaNeural"), "ar": ("ar-SA", "ar-SA-ZariyahNeural")}
-TTS_MALE_VOICES = {"ur": "ur-PK-AsadNeural", "ar": "ar-SA-HamedNeural"}
+from tts_voices import TTS_MALE_VOICES, TTS_VOICES  # shared with scripts/generate_lesson_audio.py
 GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
 
 
@@ -796,7 +785,7 @@ def _gtts_audio(text, lang):
         return Response(buf.getvalue(), mimetype="audio/mpeg",
                         headers={"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"})
     except Exception as e:
-        print(f"gTTS fallback failed: {e}")
+        report_error("gTTS fallback failed", e)
         return Response("Speech is not available right now.", status=502)
 
 @app.route('/api/tts', methods=['GET'])
@@ -848,7 +837,7 @@ def get_tts():
                 timeout=20,
             )
             if tts_res.status_code != 200:
-                print(f"Azure TTS REST error {tts_res.status_code}: {tts_res.text[:200]}")
+                report_error(f"Azure TTS REST error {tts_res.status_code}: {tts_res.text[:200]}")
                 return _gtts_audio(raw_text, tts_lang)
             return Response(
                 tts_res.content,
@@ -856,7 +845,7 @@ def get_tts():
                 headers={"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"},
             )
         except Exception as e:
-            print(f"Azure TTS REST failed: {e}")
+            report_error("Azure TTS REST failed", e)
             return _gtts_audio(raw_text, tts_lang)
 
     try:
@@ -920,16 +909,15 @@ def get_tts():
 
         elif result.reason == speechsdk.ResultReason.Canceled:
             cancellation = result.cancellation_details
-            print(f"Speech synthesis canceled: {cancellation.reason} {cancellation.error_details}")
+            report_error(f"Speech synthesis canceled: {cancellation.reason} {cancellation.error_details}")
             return Response("Speech is not available right now.", status=500)
 
         else:
-            print(f"Unexpected TTS result reason: {result.reason}")
+            report_error(f"Unexpected TTS result reason: {result.reason}")
             return Response("Speech is not available right now.", status=500)
 
     except Exception as e:
-        import traceback
-        print(traceback.format_exc())
+        report_error("Azure TTS synthesis failed", e)
         return Response("Speech is not available right now.", status=500)
 
     
@@ -1023,8 +1011,8 @@ def analyze_speech():
 
         try:
             recognized_text = dg_data["results"]["channels"][0]["alternatives"][0]["transcript"].strip()
-        except:
-            recognized_text = ""
+        except (KeyError, IndexError, TypeError, AttributeError):
+            recognized_text = ""  # no speech recognised: handled just below
 
         print(f"🗣️ Recognized: '{recognized_text}'")
 
@@ -1091,7 +1079,7 @@ def analyze_speech():
                 record_activity(db, user_id)
                 print(f"⭐ Score update OK for user {user_id}")
             except Exception as e:
-                print("⚠️ DB update failed:", e)
+                report_error("DB update failed", e)
 
         # ----------------------------
         # 6. TTS Reward (Using Free gTTS)
@@ -1122,7 +1110,7 @@ def analyze_speech():
             print("✅ gTTS Audio generated for reward")
 
         except Exception as e:
-            print(f"⚠️ gTTS failed ({e}), falling back to browser TTS")
+            report_error("gTTS failed, falling back to browser TTS", e)
             reward_audio = None
             use_browser_tts = True
         
@@ -1149,7 +1137,7 @@ def analyze_speech():
         }), 200
 
     except Exception as e:
-        print("❌ Error in /analyze_speech:", e)
+        report_error("Error in /analyze_speech", e)
         import traceback
         traceback.print_exc()
 
@@ -1201,16 +1189,13 @@ def generate_audio():
         })
         
     except Exception as e:
-        print(f"Audio generation error: {e}")
+        report_error("Audio generation error", e)
         return jsonify({"error": "Audio generation failed"}), 500
 
 # ---------------- POEM GENERATION (LLAMA-3 via GROQ) ----------------
 
 from flask import request, jsonify
 
-if GROQ_API_KEY and groq_client is None:
-    from groq import Groq
-    groq_client = Groq(api_key=GROQ_API_KEY)
 
 @app.route('/generate-poem', methods=['POST'])
 def generate_poem():
@@ -1242,30 +1227,19 @@ RULES:
 
         user_prompt = f"Write a poem about: {topic}"
 
-        # 🧠 Call LLaMA-3 via Groq
-        completion = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ],
-            temperature=0.6,
-            max_tokens=120,
-            top_p=1.0
-        )
-
-        poem_text = completion.choices[0].message.content.strip()
+        poem_text, model = ask_llm(system_prompt, user_prompt, max_tokens=120, temperature=0.6)
 
         if not poem_text:
-            return jsonify({"error": "No poem generated"}), 500
+            return jsonify({"error": "Poem generation failed. Please try again."}), 503
 
         return jsonify({
             "poem": poem_text,
-            "source": "llama3_groq"
+            "source": "groq",
+            "model": model
         }), 200
 
     except Exception as e:
-        print("Poem generation error:", e)
+        report_error("Poem generation error", e)
         return jsonify({
             "error": "Poem generation failed. Please try again."
         }), 500
@@ -1280,7 +1254,7 @@ def health():
             db.command("ping")
             db_ok = True
         except Exception as e:
-            print(f"Health check DB ping failed: {e}")
+            report_error("Health check DB ping failed", e)
     status = system_status()
     return jsonify({"status": "ok" if db_ok else "degraded", "database": db_ok,
                     "version": status["version"], "environment": status["environment"],
@@ -1300,6 +1274,17 @@ def admin_system_status():
         except Exception:
             db_ok = False
     return jsonify({**system_status(), "database": db_ok}), 200
+
+
+@app.route('/api/admin/sentry-test', methods=['POST'])
+def sentry_test():
+    """Sends one harmless test error, so an admin can confirm Sentry receives events from this deployment."""
+    denied = reject_unless("admin")
+    if denied:
+        return denied
+    environment = os.getenv("VERCEL_ENV") or "local"
+    report_error(f"Sentry test from the {environment} deployment", RuntimeError("AI Tutor Sentry test (safe to ignore)"))
+    return jsonify({"sent": bool(SENTRY_ON), "environment": environment})
 
 
 @app.route('/api/status', methods=['GET'])
@@ -1377,7 +1362,7 @@ def get_speech_analytics(user_id):
         return jsonify(response_data)
         
     except Exception as e:
-        print(f"Error fetching speech analytics: {e}")
+        report_error("Error fetching speech analytics", e)
         return jsonify({"error": "Failed to fetch speech analytics"}), 500
 
 # -----------------------------------------------------
@@ -1387,8 +1372,7 @@ def get_speech_analytics(user_id):
 @app.route('/api/chat', methods=['POST'])
 def chat_assistant():
     """
-    Smart Learning System Chatbot - Powered by Llama 3 (via Groq)
-    Fallback: Gemini Flash -> Rule Based
+    Smart Learning System Chatbot - Groq (see ask_llm), then rule-based replies
     """
     denied = reject_unless("child", "teacher", "principal", "admin")
     if denied:
@@ -1428,54 +1412,13 @@ def chat_assistant():
         - If asked a general question (e.g., "What is A?"), give an educational answer ("A is for Apple! 🍎").
         """ + AI_SAFETY_RULES
 
-        # --- 2. PRIMARY: TRY GROQ (LLAMA 3) ---
-        # This is the fastest and best model for chat
-        groq_api_key = os.getenv("GROQ_API_KEY")
-        if groq_api_key:
-            try:
-                from groq import Groq
-                client = Groq(api_key=groq_api_key)
-                completion = client.chat.completions.create(
-                    model="llama3-8b-8192",  # Fast and smart
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_message}
-                    ],
-                    temperature=0.7,
-                    max_tokens=150,
-                )
-                bot_response = completion.choices[0].message.content
-                print(f"🚀 Groq Response: {bot_response}")
-                return jsonify({
-                    "reply": bot_response,
-                    "source": "llama-3",
-                    "type": "ai"
-                })
-            except Exception as e:
-                print(f"⚠️ Groq failed, switching to backup: {e}")
+        # --- 2. AI ANSWER (Groq, see ask_llm) ---
+        bot_response, model = ask_llm(system_prompt, user_message, max_tokens=150, temperature=0.7)
+        if bot_response:
+            return jsonify({"reply": bot_response, "source": "groq", "model": model, "type": "ai"})
 
-        # --- 3. BACKUP: TRY GEMINI (FLASH) ---
-        gemini_api_key = os.getenv("GEMINI_API_KEY")
-        if gemini_api_key:
-            try:
-                import google.generativeai as genai
-                genai.configure(api_key=gemini_api_key)
-                model = genai.GenerativeModel('gemini-1.5-flash') # Use 1.5 Flash (faster/stable)
-                response = model.generate_content(
-                    f"{system_prompt}\n\nUSER QUESTION: {user_message}"
-                )
-                bot_response = response.text.strip()
-                print(f"🤖 Gemini Response: {bot_response}")
-                return jsonify({
-                    "reply": bot_response,
-                    "source": "gemini",
-                    "type": "ai"
-                })
-            except Exception as e:
-                print(f"⚠️ Gemini failed: {e}")
-
-        # --- 4. ULTIMATE FALLBACK: RULE BASED ---
-        # If both AIs fail, use pre-written answers so the user never gets an error.
+        # --- 3. FALLBACK: RULE BASED ---
+        # If the AI fails, use pre-written answers so the user never gets an error.
         user_lower = user_message.lower()
         
         fallback_map = {
@@ -1498,7 +1441,7 @@ def chat_assistant():
         })
 
     except Exception as e:
-        print(f"❌ Critical Chat Error: {e}")
+        report_error("Critical Chat Error", e)
         return jsonify({"reply": "I'm having a little nap... 😴 Try again in a minute!", "source": "error"}), 500
   # =============================================================
 # --- START: NEW QUIZ SYSTEM ENDPOINTS (Teacher & Student) ---
@@ -1599,13 +1542,24 @@ def submit_assessment():
         }), 201
 
     except Exception as e:
-        print(f"Error saving assessment: {e}")
+        report_error("Error saving assessment", e)
         return jsonify({"message": "Server error while saving assessment"}), 500
 
 
 
 
-QUIZ_CATEGORIES = ["abc", "numbers", "shapes", "colors", "fruits", "flags", "urdu", "arabic", "islamic", "science", "animals"]
+def show_unreviewed_content():
+    """SHOW_UNREVIEWED_CONTENT: content still waiting for an expert's review (Islamic Studies) is
+    hidden on Vercel (production and preview) unless this is set to true. Local runs show it."""
+    raw = (os.getenv("SHOW_UNREVIEWED_CONTENT") or "").strip().lower()
+    if raw:
+        return raw in ("1", "true", "yes", "on")
+    return not os.getenv("VERCEL")
+
+
+UNREVIEWED_LESSONS = {"islamic"}
+ALL_QUIZ_CATEGORIES = ["abc", "numbers", "shapes", "colors", "fruits", "flags", "urdu", "arabic", "islamic", "science", "animals"]
+QUIZ_CATEGORIES = [c for c in ALL_QUIZ_CATEGORIES if show_unreviewed_content() or c not in UNREVIEWED_LESSONS]
 
 def _lesson_count(user_id, category):
     if not ObjectId.is_valid(str(user_id)):
@@ -1868,7 +1822,7 @@ def get_students():
         return jsonify({"students": students_list}), 200
     
     except Exception as e:
-        print(f"Error fetching students: {e}")
+        report_error("Error fetching students", e)
         return jsonify({"message": "Server error"}), 500
 
 # ====================================================================
@@ -1932,7 +1886,7 @@ def get_adaptive_questions(user_id):
         return chosen_categories
 
     except Exception as e:
-        print(f"AI Logic Error: {e}")
+        report_error("AI Logic Error", e)
         return ['abc', 'numbers'] * 5
 
 # ====================================================================
@@ -1956,7 +1910,7 @@ def recommend_quiz(user_id):
             "focus_areas": recommended_topics
         }), 200
     except Exception as e:
-        print(f"Recommendation error: {e}")
+        report_error("Recommendation error", e)
         return jsonify({"error": "Could not build recommendations"}), 500
 
 
@@ -2058,7 +2012,7 @@ def get_quiz_analytics(user_id):
         }), 200
 
     except Exception as e:
-        print(f"Analytics Error: {e}")
+        report_error("Analytics Error", e)
         return jsonify({"message": "Could not load quiz analytics"}), 500
 
 # ========================================================
@@ -2112,7 +2066,7 @@ def verify_student_access():
             return jsonify({"success": False, "message": "Incorrect Password"}), 401
 
     except Exception as e:
-        print(f"Auth Error: {e}")
+        report_error("Auth Error", e)
         return jsonify({"success": False, "message": "Server Error"}), 500
 
 # ====================================================================
@@ -2148,18 +2102,12 @@ def generate_ai_quiz(topic, difficulty):
         ]
         """
 
-        # 2. Call Llama 3 via Groq (Super Fast)
-        completion = groq_client.chat.completions.create(
-            messages=[{"role": "system", "content": system_prompt}],
-            model="llama-3.3-70b-versatile",
-            temperature=0.5, # Balance between creative and correct
-            max_tokens=1024,
-            response_format={"type": "json_object"} # Force JSON
-        )
+        # 2. Call the AI (see ask_llm) and parse its JSON
+        content, _model = ask_llm(system_prompt, "Create the quiz now. Reply with JSON only.",
+                                  max_tokens=1024, temperature=0.5, json_mode=True)
+        if not content:
+            return None
 
-        # 3. Clean and Parse Response
-        content = completion.choices[0].message.content
-        
         # Sometimes models wrap JSON in a key like {"questions": [...]}, handle both
         data = json.loads(content)
         
@@ -2172,11 +2120,11 @@ def generate_ai_quiz(topic, difficulty):
                     return data[key]
             
         # If structure is weird, return None to trigger fallback
-        print("⚠️ AI JSON Structure Invalid")
+        report_error("AI quiz: the model returned JSON in an unexpected shape")
         return None
 
     except Exception as e:
-        print(f"⚠️ AI Generation Failed: {e}")
+        report_error("AI Generation Failed", e)
         return None # Return None -> Backend will switch to Static Quiz
 
 # ====================================================================
@@ -2203,7 +2151,7 @@ def generate_custom_ai_quiz():
         }), 200
 
     except Exception as e:
-        print(f"Endpoint Error: {e}")
+        report_error("Endpoint Error", e)
         return jsonify({"error": "Quiz generation failed"}), 500
 # ==========================================================
 # ADMIN DASHBOARD: OVERVIEW STATS
@@ -2235,7 +2183,7 @@ def admin_stats():
         }), 200
 
     except Exception as e:
-        print("Admin stats error:", e)
+        report_error("Admin stats error", e)
         return jsonify({"error": "Failed to load admin stats"}), 500
 
 # ==========================================================
@@ -2283,7 +2231,7 @@ def admin_get_users():
         return jsonify(users), 200
 
     except Exception as e:
-        print("Admin users error:", e)
+        report_error("Admin users error", e)
         return jsonify({"error": "Failed to fetch users"}), 500
 # ==========================================================
 # ADMIN: DELETE USER
@@ -2308,7 +2256,7 @@ def admin_delete_user(user_id):
         return jsonify({"message": "User deleted successfully"}), 200
 
     except Exception as e:
-        print("Delete user error:", e)
+        report_error("Delete user error", e)
         return jsonify({"error": "Failed to delete user"}), 500
 # ==========================================================
 # ADMIN: RESTRICT / UNRESTRICT USER
@@ -2343,7 +2291,7 @@ def admin_toggle_restrict(user_id):
         }), 200
 
     except Exception as e:
-        print("Restrict user error:", e)
+        report_error("Restrict user error", e)
         return jsonify({"error": "Failed to update restriction"}), 500
 @app.route("/api/user/lesson-access/<user_id>", methods=["GET"])
 def get_lesson_access(user_id):
@@ -2370,7 +2318,8 @@ def get_lesson_access(user_id):
         return jsonify({
             "restricted_lessons": final_restricted
         })
-    except:
+    except Exception as e:
+        report_error("Error loading lesson access", e)
         return jsonify({"restricted_lessons": []})
 
 
@@ -2421,7 +2370,7 @@ def get_lesson_restrictions(user_id):
         }), 200
 
     except Exception as e:
-        print("Error loading restrictions:", e)
+        report_error("Error loading restrictions", e)
         return jsonify({"restricted_lessons": []}), 500
 
 @app.route("/api/admin/get-global-lesson-restrictions", methods=["GET"])
@@ -2434,7 +2383,7 @@ def get_global_lesson_restrictions():
         lessons = rule.get("restricted_lessons", []) if rule else []
         return jsonify({"restricted_lessons": lessons}), 200
     except Exception as e:
-        print("Error loading global restrictions:", e)
+        report_error("Error loading global restrictions", e)
         return jsonify({"restricted_lessons": []}), 500
 
 # Schools, classes, principals (see schools.py)

@@ -32,3 +32,25 @@ def test_topic_lessons_can_be_turned_off_for_a_school(client, admin_token):
                    json={"school_id": school["school_id"], "restricted_lessons": ["islamic"]})
     assert r.status_code == 200
     assert backend.db.schools.find_one({"name": "Topic School"})["restricted_lessons"] == ["islamic"]
+
+
+# ----- SHOW_UNREVIEWED_CONTENT ----------------------------------------------------
+
+def test_unreviewed_content_flag(monkeypatch):
+    monkeypatch.delenv("SHOW_UNREVIEWED_CONTENT", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
+    assert backend.show_unreviewed_content() is True          # local development
+    monkeypatch.setenv("VERCEL", "1")
+    assert backend.show_unreviewed_content() is False         # production and preview: off by default
+    monkeypatch.setenv("SHOW_UNREVIEWED_CONTENT", "true")
+    assert backend.show_unreviewed_content() is True
+    monkeypatch.setenv("SHOW_UNREVIEWED_CONTENT", "false")
+    monkeypatch.delenv("VERCEL")
+    assert backend.show_unreviewed_content() is False
+
+
+def test_islamic_is_the_only_unreviewed_lesson():
+    assert backend.UNREVIEWED_LESSONS == {"islamic"}
+    assert "islamic" in backend.ALL_QUIZ_CATEGORIES
+    hidden = [c for c in backend.ALL_QUIZ_CATEGORIES if c not in backend.UNREVIEWED_LESSONS]
+    assert "islamic" not in hidden and len(hidden) == len(backend.ALL_QUIZ_CATEGORIES) - 1

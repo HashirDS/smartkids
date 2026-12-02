@@ -1,19 +1,30 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF, useAnimations } from '@react-three/drei';
+import { MeshStandardMaterial } from 'three';
+import { modelUrl } from '../assets3d';
+
+// The original /models/rain.glb was never added to the project, so this page uses the
+// female teacher (model and animations are two files).
+const DEFAULT_MODEL = modelUrl('Teacher_female');
+const DEFAULT_ANIMATIONS = modelUrl('animations_female');
 
 const TeachingCharacter3D = ({ 
-  modelPath = "/models/rain.glb",
-  scale = 0.015,
-  position = [0, -1.2, 0],
-  rotation = [0, Math.PI, 0],
+  modelPath = DEFAULT_MODEL,
+  animationsPath = DEFAULT_ANIMATIONS, // pass null when the model file contains its own animations
+  scale = 1.5,
+  position = [0, -1.0, 0],
+  rotation = [0, 0, 0],
   currentLesson = null,
   isTeaching = false,
   onAnimationComplete = () => {},
   onCharacterReady = () => {}
 }) => {
   const group = useRef();
-  const { scene, animations } = useGLTF(modelPath);
+  const model = useGLTF(modelPath);
+  const animationFile = useGLTF(animationsPath || modelPath);
+  const scene = model.scene;
+  const animations = animationsPath ? animationFile.animations : model.animations;
   const { actions, names } = useAnimations(animations, group);
   
   // State management
@@ -37,6 +48,23 @@ const TeachingCharacter3D = ({
       playAnimation('idle');
     }
   }, [actions, names, isLoaded]);
+
+  // Start the idle animation once the character is marked as loaded
+  // (playAnimation ignores calls made before that).
+  useEffect(() => {
+    if (isLoaded && !isTeaching) playAnimation('idle');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoaded]);
+
+  // Same simple materials as the classroom teacher, so colours look the same on both pages.
+  useEffect(() => {
+    scene.traverse((child) => {
+      if (child.material && !child.material.userData?.simple) {
+        child.material = new MeshStandardMaterial({ map: child.material.map });
+        child.material.userData.simple = true;
+      }
+    });
+  }, [scene]);
 
   // Handle teaching state changes
   useEffect(() => {
@@ -93,10 +121,11 @@ const TeachingCharacter3D = ({
   const findBestAnimation = (requestedAnimation) => {
     const animationMappings = {
       'idle': ['idle', 'Idle', 'idle_001', 'T-Pose', 'Armature|mixamo.com|Layer0'],
-      'teaching': ['explaining', 'Explaining', 'presenting', 'Presenting', 'pointing', 'Pointing'],
+      'thinking': ['thinking', 'Thinking'],
+      'teaching': ['Talking', 'explaining', 'Explaining', 'presenting', 'Presenting', 'pointing', 'Pointing'],
       'wave': ['wave', 'Wave', 'waving', 'Waving', 'hello', 'Hello'],
-      'encouraging': ['clapping', 'Clapping', 'thumbs_up', 'ThumbsUp', 'yes', 'Yes'],
-      'celebrating': ['dancing', 'Dancing', 'victory', 'Victory', 'happy', 'Happy'],
+      'encouraging': ['Talking2', 'clapping', 'Clapping', 'thumbs_up', 'ThumbsUp', 'yes', 'Yes'],
+      'celebrating': ['Talking2', 'dancing', 'Dancing', 'victory', 'Victory', 'happy', 'Happy'],
       'pointing': ['pointing', 'Pointing', 'indicating', 'Indicating']
     };
 
@@ -274,7 +303,8 @@ const TeachingCharacter3D = ({
   );
 };
 
-// Preload the model
-useGLTF.preload("/models/rain.glb");
+// Preload the model (this file is only downloaded on the /teaching page)
+useGLTF.preload(DEFAULT_MODEL);
+useGLTF.preload(DEFAULT_ANIMATIONS);
 
 export default TeachingCharacter3D;

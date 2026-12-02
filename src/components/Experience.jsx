@@ -10,17 +10,13 @@ import {
   Gltf,
   Html,
 
-  Loader,
-
-  useGLTF,
-
 } from "@react-three/drei";
 
 import { Canvas } from "@react-three/fiber";
 
 import { Leva, button, useControls } from "leva";
 
-import { Suspense, useEffect, useRef } from "react";
+import { Component, Suspense, useEffect, useRef, useState } from "react";
 
 import { degToRad } from "three/src/math/MathUtils";
 
@@ -31,6 +27,13 @@ import { MessagesList } from "./MessagesList";
 import { Teacher } from "./Teacher";
 
 import { TypingBox } from "./TypingBox";
+
+import { ClassroomLoader } from "./ClassroomLoader";
+
+import { CLASSROOM_HDRI, modelUrl, preloadClassroomExtras, preloadFirstScene } from "../assets3d";
+
+// This file is only downloaded on classroom pages, so start fetching the first scene right away.
+preloadFirstScene();
 
 
 
@@ -80,11 +83,39 @@ const itemPlacement = {
 
 
 
+// Tells the page when the 3D scene is really on screen (it mounts only after every model is loaded).
+const SceneReady = ({ onReady }) => {
+  useEffect(() => {
+    onReady();
+  }, [onReady]);
+  return null;
+};
+
+// The sky lighting file is extra polish. If it is slow or fails to load, the classroom still
+// shows with the normal lights instead of staying blank.
+class OptionalInScene extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? null : <Suspense fallback={null}>{this.props.children}</Suspense>;
+  }
+}
+
 export const Experience = () => {
 
   const teacher = useAITeacher((state) => state.teacher);
 
   const classroom = useAITeacher((state) => state.classroom);
+
+  const [sceneReady, setSceneReady] = useState(false);
+
+  // Only this page downloads 3D files. The other teachers and classroom are fetched quietly
+  // after the first scene is on screen, so switching is instant later.
+  useEffect(() => (sceneReady ? preloadClassroomExtras() : undefined), [sceneReady]);
 
 
 
@@ -95,7 +126,7 @@ export const Experience = () => {
         <TypingBox />
       </div>
       <Leva hidden />
-      <Loader />
+      <ClassroomLoader ready={sceneReady} />
       <Canvas
         camera={{
           position: [0, 0, 0.0001],
@@ -128,7 +159,11 @@ export const Experience = () => {
 
             </Html>
 
-            <Environment preset="sunset" />
+            <SceneReady onReady={() => setSceneReady(true)} />
+
+            <OptionalInScene>
+              <Environment files={CLASSROOM_HDRI} />
+            </OptionalInScene>
 
             <ambientLight intensity={0.8} color="pink" />
 
@@ -136,7 +171,7 @@ export const Experience = () => {
 
             <Gltf
 
-              src={`/models/classroom_${classroom}.glb`}
+              src={modelUrl(`classroom_${classroom}`)}
 
               {...itemPlacement[classroom].classroom}
 
@@ -279,9 +314,3 @@ const CameraManager = () => {
   );
 
 };
-
-
-
-useGLTF.preload("/models/classroom_default.glb");
-
-useGLTF.preload("/models/classroom_alternative.glb");
