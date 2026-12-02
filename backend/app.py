@@ -27,6 +27,7 @@ from schools import (register_school_routes, can_view_student, visible_student_f
                      visible_student_ids, assign_to_default, migrate_existing_users, oid)
 from parents import CATEGORY_LABELS, register_parent_routes
 from rewards import record_activity, register_reward_routes
+from teach import register_teach_routes
 import hmac
 from werkzeug.security import check_password_hash
 # --- NEW IMPORTS FOR AI & TTS ---
@@ -2432,6 +2433,7 @@ def get_global_lesson_restrictions():
 register_school_routes(app, sys.modules[__name__])
 register_parent_routes(app, sys.modules[__name__])
 register_reward_routes(app, sys.modules[__name__])
+register_teach_routes(app, sys.modules[__name__])
 
 # --- (Application Run - UNCHANGED) ---
 if __name__ == "__main__":

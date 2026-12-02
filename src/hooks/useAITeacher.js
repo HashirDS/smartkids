@@ -172,6 +172,50 @@ export const useAITeacher = create((set, get) => ({
   },
 
   // ------------------------------------------------
+  // 🗣️ Say a given text aloud (used by the /teach page)
+  // Resolves when the teacher has finished speaking, or was stopped, or speech failed.
+  // ------------------------------------------------
+  say: (text) =>
+    new Promise((resolve) => {
+      if (!text) {
+        resolve(false);
+        return;
+      }
+      if (get().currentMessage) {
+        get().stopMessage(get().currentMessage);
+      }
+      const message = {
+        id: `say-${Date.now()}`,
+        question: "",
+        answer: { text, japanese: [{ word: text, reading: "" }], grammarBreakdown: [] },
+        speech: "simple",
+        audioPlayer: null,
+        visemes: [],
+      };
+      let settled = false;
+      const finish = (spoken) => {
+        if (settled) return;
+        settled = true;
+        resolve(spoken);
+      };
+      // Never leave the lesson waiting if the sound cannot play.
+      setTimeout(() => finish(false), 45000);
+      get()
+        .playMessage(message)
+        .then(() => {
+          const player = message.audioPlayer;
+          if (!player) {
+            finish(false);
+            return;
+          }
+          player.addEventListener("ended", () => finish(true), { once: true });
+          player.addEventListener("pause", () => finish(false), { once: true });
+          player.addEventListener("error", () => finish(false), { once: true });
+        })
+        .catch(() => finish(false));
+    }),
+
+  // ------------------------------------------------
   // 📚 Play Predefined Lesson (UNCHANGED)
   // ------------------------------------------------
   playPredefinedLesson: (lessonKey) => {
