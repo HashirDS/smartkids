@@ -105,7 +105,7 @@ class OptionalInScene extends Component {
   }
 }
 
-export const Experience = () => {
+export const Experience = ({ showTypingBox = true }) => {
 
   const teacher = useAITeacher((state) => state.teacher);
 
@@ -123,7 +123,7 @@ export const Experience = () => {
     <>
       <div className="z-10 md:justify-center fixed bottom-4 left-4 right-4 flex gap-3 flex-wrap justify-stretch">
 
-        <TypingBox />
+        {showTypingBox && <TypingBox />}
       </div>
       <Leva hidden />
       <ClassroomLoader ready={sceneReady} />

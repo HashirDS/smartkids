@@ -28,6 +28,7 @@ const ArabicLesson = lazyPage(() => import('./components/lessons/ArabicLesson.js
 const TopicLesson = lazyPage(() => import('./components/lessons/TopicLesson.jsx'));
 const AdminDashboard = lazyPage(() => import('./components/AdminDashboard.jsx'));
 const MyProgress = lazyPage(() => import('./components/MyProgress.jsx'));
+const TeachPage = lazyPage(() => import('./components/TeachPage.jsx'));
 const ClassroomDemo = lazyPage(() => import('./components/ClassroomDemo.jsx'));
 const PrivacyPolicy = lazyPage(() => import('./components/legal/PrivacyPolicy.jsx'));
 const TermsOfService = lazyPage(() => import('./components/legal/TermsOfService.jsx'));
@@ -66,6 +67,8 @@ function App() {
         <Route path="/login" element={<LoginSignup />} />
         {/* Free 3D classroom demo (no login needed) */}
         <Route path="/try-classroom" element={<ClassroomDemo />} />
+        {/* Textbook QR link (/teach?slo=...) and "scan a page"; open to visitors, photo upload needs a login */}
+        <Route path="/teach" element={<TeachPage />} />
         {/* Legal pages */}
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsOfService />} />
