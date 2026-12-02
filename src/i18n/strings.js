@@ -5,7 +5,7 @@ export const STRINGS = {
   en: {
     common: { language: 'Language', loading: 'Loading…', cancel: 'Cancel', done: 'Done', copy: 'Copy', copied: 'Copied!', print: 'Print' },
     nav: {
-      home: 'Home', lessons: 'Lessons', teacher3d: '3D Teacher', myProgress: 'My Progress', rewards: 'Rewards', myChildren: 'My children',
+      home: 'Home', lessons: 'Lessons', teacher3d: '3D Teacher', labs: 'Labs', myProgress: 'My Progress', rewards: 'Rewards', myChildren: 'My children',
       signedInAs: 'Signed in as', logout: 'Log out', logoutConfirm: 'Do you want to log out?',
       openMenu: 'Open menu', closeMenu: 'Close menu',
     },
@@ -77,7 +77,7 @@ export const STRINGS = {
   ur: {
     common: { language: 'زبان', loading: 'لوڈ ہو رہا ہے…', cancel: 'منسوخ', done: 'ٹھیک ہے', copy: 'کاپی', copied: 'کاپی ہو گیا!', print: 'پرنٹ' },
     nav: {
-      home: 'ہوم', lessons: 'اسباق', teacher3d: 'تھری ڈی ٹیچر', myProgress: 'میری ترقی', rewards: 'انعامات', myChildren: 'میرے بچے',
+      home: 'ہوم', lessons: 'اسباق', teacher3d: 'تھری ڈی ٹیچر', labs: 'لیبز', myProgress: 'میری ترقی', rewards: 'انعامات', myChildren: 'میرے بچے',
       signedInAs: 'لاگ اِن:', logout: 'لاگ آؤٹ', logoutConfirm: 'کیا آپ لاگ آؤٹ کرنا چاہتے ہیں؟',
       openMenu: 'مینو کھولیں', closeMenu: 'مینو بند کریں',
     },
@@ -149,7 +149,7 @@ export const STRINGS = {
   ar: {
     common: { language: 'اللغة', loading: 'جارٍ التحميل…', cancel: 'إلغاء', done: 'تم', copy: 'نسخ', copied: 'تم النسخ!', print: 'طباعة' },
     nav: {
-      home: 'الرئيسية', lessons: 'الدروس', teacher3d: 'المعلّم ثلاثي الأبعاد', myProgress: 'تقدّمي', rewards: 'المكافآت', myChildren: 'أطفالي',
+      home: 'الرئيسية', lessons: 'الدروس', teacher3d: 'المعلّم ثلاثي الأبعاد', labs: 'المختبرات', myProgress: 'تقدّمي', rewards: 'المكافآت', myChildren: 'أطفالي',
       signedInAs: 'تم الدخول باسم', logout: 'تسجيل الخروج', logoutConfirm: 'هل تريد تسجيل الخروج؟',
       openMenu: 'فتح القائمة', closeMenu: 'إغلاق القائمة',
     },
