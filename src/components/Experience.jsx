@@ -10,10 +10,6 @@ import {
   Gltf,
   Html,
 
-  Loader,
-
-  useGLTF,
-
 } from "@react-three/drei";
 
 import { Canvas } from "@react-three/fiber";
@@ -31,6 +27,10 @@ import { MessagesList } from "./MessagesList";
 import { Teacher } from "./Teacher";
 
 import { TypingBox } from "./TypingBox";
+
+import { ClassroomLoader } from "./ClassroomLoader";
+
+import { modelUrl, preloadClassroomExtras } from "../assets3d";
 
 
 
@@ -86,6 +86,10 @@ export const Experience = () => {
 
   const classroom = useAITeacher((state) => state.classroom);
 
+  // Only this page downloads 3D files. The other teachers and classroom are fetched
+  // quietly once the first scene is on screen, so switching is instant later.
+  useEffect(() => preloadClassroomExtras(), []);
+
 
 
   return (
@@ -95,7 +99,7 @@ export const Experience = () => {
         <TypingBox />
       </div>
       <Leva hidden />
-      <Loader />
+      <ClassroomLoader />
       <Canvas
         camera={{
           position: [0, 0, 0.0001],
@@ -136,7 +140,7 @@ export const Experience = () => {
 
             <Gltf
 
-              src={`/models/classroom_${classroom}.glb`}
+              src={modelUrl(`classroom_${classroom}`)}
 
               {...itemPlacement[classroom].classroom}
 
@@ -279,9 +283,3 @@ const CameraManager = () => {
   );
 
 };
-
-
-
-useGLTF.preload("/models/classroom_default.glb");
-
-useGLTF.preload("/models/classroom_alternative.glb");

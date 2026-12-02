@@ -1,4 +1,5 @@
-import { teachers, useAITeacher } from "../hooks/useAITeacher";
+import { useAITeacher } from "../hooks/useAITeacher";
+import { modelUrl } from "../assets3d";
 import { Html, useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
@@ -40,7 +41,7 @@ export function Teacher({ teacher, ...props }) {
   const isRpm = teacher === "rpm";
 
   // Model Loading
-  const { scene } = useGLTF(`/models/Teacher_${teacher}.glb`);
+  const { scene } = useGLTF(modelUrl(`Teacher_${teacher}`));
 
   useEffect(() => {
     scene.traverse((child) => {
@@ -62,7 +63,7 @@ export function Teacher({ teacher, ...props }) {
 
   const currentMessage = useAITeacher((state) => state.currentMessage);
   const loading = useAITeacher((state) => state.loading);
-  const { animations } = useGLTF(`/models/animations_${teacher}.glb`);
+  const { animations } = useGLTF(modelUrl(`animations_${teacher}`));
   const { actions, mixer } = useAnimations(animations, group);
   const [animation, setAnimation] = useState("Idle");
 
@@ -220,9 +221,3 @@ export function Teacher({ teacher, ...props }) {
     </group>
   );
 }
-
-// ⚠️ IMPORTANT: Update your `useAITeacher.js` hook to include "rpm" in the `teachers` array.
-teachers.forEach((teacher) => {
-  useGLTF.preload(`/models/Teacher_${teacher}.glb`);
-  useGLTF.preload(`/models/animations_${teacher}.glb`);
-});

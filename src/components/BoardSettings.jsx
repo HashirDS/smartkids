@@ -3,6 +3,7 @@ import React from 'react'; // Added React import
 // Assumes this file is in 'src/components/' and hook is in 'src/hooks/'
 import { teachers, useAITeacher } from "../hooks/useAITeacher";
 import { BookOpen } from 'lucide-react'; // Import an icon
+import { teacherPhoto } from '../assets3d';
 
 export const BoardSettings = () => {
   // --- This is your original code ---
@@ -40,7 +41,7 @@ export const BoardSettings = () => {
           >
             <div onClick={() => setTeacher(sensei)} className="cursor-pointer">
               <img
-                src={`/images/${sensei}.jpg`}
+                src={teacherPhoto(sensei)}
                 alt={sensei}
                 className="object-cover w-40 h-40"
               />
