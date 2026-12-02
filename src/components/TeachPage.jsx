@@ -12,6 +12,19 @@ import { apiFetch } from '../api';
 
 const SLO_PATTERN = /^[A-Za-z]{2,5}-\d{2}-[A-Za-z]{2,8}-\d{2}$/;
 const MAX_PHOTO_SIDE = 1600;
+// On a weak connection a request can hang. After this long the page says so and offers "Try again".
+const LESSON_TIMEOUT_MS = 30000;
+const SCAN_TIMEOUT_MS = 45000;
+
+const fetchWithTimeout = async (path, options, ms) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await apiFetch(path, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const isLoggedIn = () => {
   try {
@@ -124,7 +137,7 @@ const TeachPage = () => {
     }
     setPhase('loading');
     try {
-      const res = await apiFetch(`/api/teach/slo/${encodeURIComponent(sloCode.toUpperCase())}`);
+      const res = await fetchWithTimeout(`/api/teach/slo/${encodeURIComponent(sloCode.toUpperCase())}`, {}, LESSON_TIMEOUT_MS);
       if (!alive.current) return;
       if (!res.ok) {
         fail(await readMessage(res, 'The lesson could not be loaded right now. Please try again.'));
@@ -132,7 +145,7 @@ const TeachPage = () => {
       }
       showLesson(await res.json());
     } catch {
-      if (alive.current) fail('The lesson could not be loaded. Please check the internet and try again.');
+      if (alive.current) fail('The lesson is taking too long to load. Please check the internet and try again.');
     }
   }, [sloCode]);
 
@@ -147,7 +160,7 @@ const TeachPage = () => {
       const photo = await shrinkPhoto(file);
       const body = new FormData();
       body.append('image', photo, 'page.jpg');
-      const res = await apiFetch('/api/teach/page', { method: 'POST', body });
+      const res = await fetchWithTimeout('/api/teach/page', { method: 'POST', body }, SCAN_TIMEOUT_MS);
       if (!alive.current) return;
       if (!res.ok) {
         fail(await readMessage(res, 'I could not read that page. Please try another photo.'));
