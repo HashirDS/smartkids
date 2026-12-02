@@ -11,6 +11,9 @@ const MODEL_VERSION = "v2";
 const PHOTO_VERSION = "v1";
 
 export const modelUrl = (name) => `/models/${name}.${MODEL_VERSION}.glb`;
+// Sky lighting for the classroom (Poly Haven "Venice Sunset", CC0), served from this site
+// so the classroom does not depend on another server.
+export const CLASSROOM_HDRI = "/hdri/venice_sunset_1k.v1.hdr";
 export const teacherPhoto = (teacher) => `/images/${teacher}.${PHOTO_VERSION}.jpg`;
 
 const EXTRAS = [

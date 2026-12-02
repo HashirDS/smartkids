@@ -30,7 +30,7 @@ import { TypingBox } from "./TypingBox";
 
 import { ClassroomLoader } from "./ClassroomLoader";
 
-import { modelUrl, preloadClassroomExtras, preloadFirstScene } from "../assets3d";
+import { CLASSROOM_HDRI, modelUrl, preloadClassroomExtras, preloadFirstScene } from "../assets3d";
 
 // This file is only downloaded on classroom pages, so start fetching the first scene right away.
 preloadFirstScene();
@@ -91,8 +91,8 @@ const SceneReady = ({ onReady }) => {
   return null;
 };
 
-// The sky lighting file comes from an outside server. If it is slow or blocked, the classroom
-// still shows with the normal lights instead of staying blank.
+// The sky lighting file is extra polish. If it is slow or fails to load, the classroom still
+// shows with the normal lights instead of staying blank.
 class OptionalInScene extends Component {
   state = { failed: false };
 
@@ -162,7 +162,7 @@ export const Experience = () => {
             <SceneReady onReady={() => setSceneReady(true)} />
 
             <OptionalInScene>
-              <Environment preset="sunset" />
+              <Environment files={CLASSROOM_HDRI} />
             </OptionalInScene>
 
             <ambientLight intensity={0.8} color="pink" />

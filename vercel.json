@@ -15,7 +15,7 @@
     { "source": "/analyze_speech", "destination": "/api/index" },
     { "source": "/generate-audio", "destination": "/api/index" },
     { "source": "/generate-poem", "destination": "/api/index" },
-    { "source": "/((?!api/|assets/|models/|images/|animations/|textures/|flags/|lesson-audio/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|models/|images/|animations/|textures/|flags/|lesson-audio/|hdri/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -32,6 +32,7 @@
     { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     { "source": "/models/:file(.*\\.v\\d+\\.glb)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     { "source": "/images/:file(.*\\.v\\d+\\.(?:jpg|png|webp))", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/hdri/:file(.*\\.v\\d+\\.hdr)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     { "source": "/lesson-audio/:lang/:file", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
   ]
 }

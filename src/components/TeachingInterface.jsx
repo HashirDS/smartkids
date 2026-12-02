@@ -179,10 +179,6 @@ const TeachingInterface = () => {
               
               <TeachingCharacter3D
                 ref={characterRef}
-                modelPath="/models/rain.glb"
-                scale={0.015}
-                position={[0, -1.2, 0]}
-                rotation={[0, Math.PI, 0]}
                 currentLesson={currentLesson}
                 isTeaching={isTeaching}
                 onCharacterReady={handleCharacterReady}
