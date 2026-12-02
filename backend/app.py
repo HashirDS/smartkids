@@ -813,7 +813,7 @@ def ask_ai():
 # -----------------------------------------------------
 # --- /api/tts Route (Azure TTS with SSML for speed) ---
 # -----------------------------------------------------
-from tts_voices import TTS_MALE_VOICES, TTS_VOICES  # shared with scripts/generate_lesson_audio.py
+from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml  # shared with scripts/generate_lesson_audio.py
 GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
 
 
@@ -862,11 +862,8 @@ def get_tts():
     # Without the Azure Speech SDK (kept out of the Vercel bundle for size),
     # use the Azure TTS REST API: same voices, but no lip-sync visemes.
     if speechsdk is None:
-        ssml = (
-            '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
-            f'xml:lang="{ssml_lang}">'
-            f'<voice name="{voice_name}"><prosody rate="-20.0%">{text}</prosody></voice></speak>'
-        )
+        # Speed and pauses for young learners are set in tts_voices.py (build_ssml escapes the text).
+        ssml = build_ssml(raw_text, ssml_lang, voice_name)
         try:
             tts_res = requests.post(
                 f"https://{SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1",
@@ -918,17 +915,7 @@ def get_tts():
         synthesizer.viseme_received.connect(viseme_received_handler)
 
         # 4. SSML (ONLY voice name updated)
-        ssml_string = f"""
-        <speak version="1.0"
-               xmlns="http://www.w3.org/2001/10/synthesis"
-               xml:lang="{ssml_lang}">
-            <voice name="{voice_name}">
-                <prosody rate="-20.0%">
-                    {text}
-                </prosody>
-            </voice>
-        </speak>
-        """
+        ssml_string = build_ssml(raw_text, ssml_lang, voice_name)
 
         print(f"Starting TTS synthesis (with SSML) for text: {text[:50]}...")
 
