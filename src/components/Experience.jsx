@@ -27,6 +27,7 @@ import { MessagesList } from "./MessagesList";
 import { Teacher } from "./Teacher";
 
 import { TypingBox } from "./TypingBox";
+import { VoiceSettings } from "./VoiceSettings";
 
 import { ClassroomLoader } from "./ClassroomLoader";
 
@@ -136,6 +137,7 @@ export const Experience = ({ showTypingBox = true }) => {
 
         {showTypingBox && <TypingBox />}
       </div>
+      <VoiceSettings />
       <Leva hidden />
       <ClassroomLoader ready={sceneReady} />
       <Canvas

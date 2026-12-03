@@ -98,6 +98,8 @@ export const applyPlaybackRate = (audio, response) => {
     audio.preservesPitch = true;
     audio.defaultPlaybackRate = rate;
     audio.playbackRate = rate;
+    audio.baseRate = rate;           // voiceSettings.js multiplies this by the child's speed choice
+    audio.isFallbackVoice = true;    // only the fallback voice sends this header
   }
   return audio;
 };

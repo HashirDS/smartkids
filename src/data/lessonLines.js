@@ -12,8 +12,8 @@ export const arabicPhrase = (l) => l.name;
 export const arabicPraise = (l) => `أَحْسَنْتَ! ${l.name}`;
 export const topicPraise = (item) => `Well done! You learned ${item.title}.`;
 
-// The voice a teacher speaks with: the "rpm" teacher shares the female voice (same as /api/tts).
-export const voiceForTeacher = (teacher) => (teacher === 'male' ? 'male' : 'female');
+// The voice a teacher speaks with: the "male" and "rpm" teachers are men (same as /api/tts).
+export const voiceForTeacher = (teacher) => (teacher === 'female' ? 'female' : 'male');
 
 // [{ lang: 'en' | 'ur' | 'ar', voice: 'female' | 'male', text }]
 export const allLessonLines = () => {

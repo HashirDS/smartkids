@@ -813,7 +813,7 @@ def ask_ai():
 # -----------------------------------------------------
 # --- /api/tts Route (Azure TTS with SSML for speed) ---
 # -----------------------------------------------------
-from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml  # shared with scripts/generate_lesson_audio.py
+from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml, gender_for, voice_for  # noqa: F401  shared with scripts/generate_lesson_audio.py
 GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
 
 
@@ -852,19 +852,10 @@ def get_tts():
     # Escape the text so it cannot inject extra SSML tags.
     text = xml_escape(text)
 
-    # ✅ NEW: read teacher (DEFAULT female)
-    teacher = request.args.get("teacher", "female")
-
-    # ✅ NEW: map teacher → Azure voice
-    if teacher == "male":
-        voice_name = "en-US-GuyNeural"
-    else:
-        voice_name = "en-US-JennyNeural"
-
-    # Urdu and Arabic lessons/UI: same female/male choice in that language.
-    ssml_lang, voice_name = TTS_VOICES.get(tts_lang, ("en-US", voice_name))
-    if tts_lang in TTS_VOICES and teacher == "male":
-        voice_name = TTS_MALE_VOICES[tts_lang]
+    # The voice matches the teacher on screen (the "male" and "rpm" teachers are men), unless the
+    # child picked a voice in the classroom's voice settings. Urdu and Arabic have both voices too.
+    gender = gender_for(request.args.get("teacher", "female"), request.args.get("voice"))
+    ssml_lang, voice_name = voice_for(tts_lang if tts_lang in TTS_VOICES else "en", gender)
 
     # Without the Azure Speech SDK (kept out of the Vercel bundle for size),
     # use the Azure TTS REST API: same voices, but no lip-sync visemes.

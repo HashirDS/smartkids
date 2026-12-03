@@ -44,9 +44,22 @@ def speech_body(text):
     return joiner.join(xml_escape(sentence) for sentence in sentences)
 
 
+# The teachers who are men. "rpm" is the third (male) avatar in the classroom.
+MALE_TEACHERS = {"male", "rpm"}
+
+
+def gender_for(teacher="female", voice=None):
+    """'female' | 'male'. `voice` is the child's own choice in the classroom's voice settings;
+    without one the voice matches the teacher on screen."""
+    if voice in ("female", "male"):
+        return voice
+    return "male" if teacher in MALE_TEACHERS else "female"
+
+
 def voice_for(lang, teacher="female"):
-    """(ssml language, Azure voice name) for a lesson language and teacher ('female' | 'male')."""
-    male = teacher == "male"
+    """(ssml language, Azure voice name) for a lesson language and teacher
+    ('female' | 'male' | 'rpm'; 'male' and 'rpm' are men)."""
+    male = teacher in MALE_TEACHERS
     if lang in TTS_VOICES:
         ssml_lang, voice = TTS_VOICES[lang]
         return ssml_lang, (TTS_MALE_VOICES[lang] if male else voice)
