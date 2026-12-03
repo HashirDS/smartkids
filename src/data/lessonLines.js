@@ -26,6 +26,7 @@ export const allLessonLines = () => {
     add('en', 'male', text);
   });
   URDU_LETTERS.forEach((l) => {
+    add('ur', 'female', l.name);
     add('ur', 'female', urduPhrase(l));
     add('ur', 'female', urduPraise(l));
   });

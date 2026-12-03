@@ -13,11 +13,13 @@ import '../landing/landing.css';
 //   letters    [{ letter, name, ... }]
 //   voice      'ur' | 'ar' (tutor voice language)
 //   font       'font-urdu' | 'font-arabic'
-//   phrase     letter -> what the tutor says
+//   phrase     letter -> the letter with its word ("بے سے بلی")
+//   sound      letter -> what the tutor says when a letter is tapped. Left out, it is `phrase`.
+//              The Urdu lesson says only the letter's name here; the word is one more tap.
 //   praise     letter -> what the tutor says after "I learned it!"
-//   renderDetail(letter) extra content under the big letter (picture word, harakat...)
+//   renderDetail(letter, say) extra content under the big letter (picture word, harakat...)
 //   extraTab   optional { key, label, render(letter, select) } second tab (Arabic zabar/zer/pesh)
-const LetterLesson = ({ category, titleKey, subtitleKey, praiseKey, letters, voice, font, phrase, praise, renderDetail, extraTab, color }) => {
+const LetterLesson = ({ category, titleKey, subtitleKey, praiseKey, letters, voice, font, phrase, sound = phrase, praise, renderDetail, extraTab, color }) => {
   const { t, dir } = useT();
   const [selected, setSelected] = useState(letters[0]);
   const [speaking, setSpeaking] = useState(false);
@@ -46,7 +48,7 @@ const LetterLesson = ({ category, titleKey, subtitleKey, praiseKey, letters, voi
     setPlayingAll(false);
     setSelected(item);
     setMessage('');
-    say(phrase(item));
+    say(sound(item));
   };
 
   const step = (delta) => {
@@ -70,7 +72,7 @@ const LetterLesson = ({ category, titleKey, subtitleKey, praiseKey, letters, voi
         return;
       }
       setSelected(letters[i]);
-      say(phrase(letters[i]), () => setTimeout(() => next(i + 1), 500));
+      say(sound(letters[i]), () => setTimeout(() => next(i + 1), 500));
     };
     next(0);
   };
@@ -116,7 +118,7 @@ const LetterLesson = ({ category, titleKey, subtitleKey, praiseKey, letters, voi
               <>
                 <button
                   type="button"
-                  onClick={() => say(phrase(selected))}
+                  onClick={() => say(sound(selected))}
                   className={`mx-auto block w-full rounded-3xl bg-white py-4 text-[7rem] leading-[1.5] text-[#1E2A55] shadow-[0_5px_0_rgba(30,42,85,0.12)] transition hover:-translate-y-0.5 ${font} ${speaking ? 'ring-4 ring-[#FFD23F]' : ''}`}
                   dir="rtl"
                   aria-label={selected.name}
@@ -124,7 +126,7 @@ const LetterLesson = ({ category, titleKey, subtitleKey, praiseKey, letters, voi
                   {selected.letter}
                 </button>
                 <p className={`mt-3 text-3xl text-[#1E2A55] ${font}`} dir="rtl">{selected.name}</p>
-                {renderDetail?.(selected)}
+                {renderDetail?.(selected, say)}
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
                   <Button variant="light" onClick={() => step(-1)}>{t('alphabet.previous')}</Button>
                   <Button onClick={markLearned} disabled={learned || isSubmitting || !isLoggedIn}>
