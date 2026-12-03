@@ -264,20 +264,21 @@ const TeachPage = () => {
   };
 
   const loggedIn = isLoggedIn();
-  const cardLabel = lesson ? '📖 Lesson' : sloCode ? '📖 Lesson' : '📷 Scan a page';
+  const pillLabel = lesson || sloCode ? '📖 Lesson' : '📷 Scan a page';
+  // The lesson's name is shown in the card itself. A separate title in the top bar used to
+  // cover the teacher photos on short, wide screens.
+  const cardLabel = lesson?.title
+    ? `📖 ${lesson.grade ? `Grade ${lesson.grade} · ` : ''}${lesson.title}`
+    : pillLabel;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
       <title>AI Tutor | Learn with your 3D teacher</title>
-      <div className="fixed left-4 right-4 top-4 z-[16777300] flex items-center justify-between gap-3">
+      {/* Only as wide as the link, so it never blocks clicks on the teacher photos behind it. */}
+      <div className="fixed left-4 top-4 z-[16777300]">
         <Link to="/" className="rounded-full bg-white/90 px-3 py-1.5 text-sm font-bold text-[#1E2A55] shadow">
           ← AI Tutor
         </Link>
-        {lesson?.title && (
-          <div className="max-w-[45%] truncate rounded-full bg-[#1E2A55]/85 px-3 py-1.5 text-sm font-bold text-white shadow">
-            {lesson.grade ? `Grade ${lesson.grade} · ` : ''}{lesson.title}
-          </div>
-        )}
       </div>
 
       {cardOpen ? (
@@ -401,7 +402,7 @@ const TeachPage = () => {
         )}
       </Card>
       ) : (
-        <CardPill label={cardLabel} onOpen={() => setCardOpen(true)} />
+        <CardPill label={pillLabel} onOpen={() => setCardOpen(true)} />
       )}
 
       {/* Visitors who are not logged in get the lesson only; asking free questions stays in the timed demo. */}
