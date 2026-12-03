@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User, Users } from 'lucide-react';
+import { Mail, Lock, User, Users, Eye, EyeOff } from 'lucide-react';
 import Logo from './Logo';
 import { apiFetch } from '../api';
 
@@ -14,20 +14,39 @@ const saveSession = (data) => {
 };
 
 // --- Input Field Component ---
-const InputField = ({ Icon, type, name, value, onChange, placeholder, required = true }) => (
+const InputField = ({ Icon, type, name, value, onChange, placeholder, autoComplete, required = true }) => {
+    // A password can be shown, so a typing mistake is seen before the account is made.
+    const [shown, setShown] = useState(false);
+    const isPassword = type === 'password';
+    return (
     <div className="relative">
         <Icon className="absolute left-3 top-1/2 transform -translate-y-1/2 text-indigo-400 w-5 h-5" />
         <input
-            type={type}
+            type={isPassword && shown ? 'text' : type}
             name={name}
+            autoComplete={autoComplete}
+            autoCapitalize="none"
+            spellCheck={false}
             value={value}
             onChange={onChange}
             placeholder={placeholder}
             required={required}
-            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition duration-150 shadow-sm text-gray-700 placeholder-gray-400 font-medium"
+            className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition duration-150 shadow-sm text-gray-700 placeholder-gray-400 font-medium"
         />
+        {isPassword && (
+            <button
+                type="button"
+                onClick={() => setShown((s) => !s)}
+                aria-label={shown ? 'Hide password' : 'Show password'}
+                aria-pressed={shown}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-500"
+            >
+                {shown ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            </button>
+        )}
     </div>
-);
+    );
+};
 
 const LoginSignup = () => {
     const navigate = useNavigate();
@@ -223,8 +242,8 @@ const LoginSignup = () => {
                     {!isLogin && (
                         <>
                             <div className="flex gap-4">
-                                <InputField Icon={User} type="text" name="first_name" value={formData.first_name} onChange={handleChange} placeholder="First Name" />
-                                <InputField Icon={User} type="text" name="last_name" value={formData.last_name} onChange={handleChange} placeholder="Last Name" />
+                                <InputField Icon={User} type="text" name="first_name" autoComplete="given-name" value={formData.first_name} onChange={handleChange} placeholder="First Name" />
+                                <InputField Icon={User} type="text" name="last_name" autoComplete="family-name" value={formData.last_name} onChange={handleChange} placeholder="Last Name" />
                             </div>
 
                             <div>
@@ -239,8 +258,8 @@ const LoginSignup = () => {
                         </>
                     )}
 
-                    <InputField Icon={Mail} type="email" name="email" value={formData.email} onChange={handleChange} placeholder="Email Address" />
-                    <InputField Icon={Lock} type="password" name="password" value={formData.password} onChange={handleChange} placeholder="Password" />
+                    <InputField Icon={Mail} type="email" name="email" autoComplete="username" value={formData.email} onChange={handleChange} placeholder="Email Address" />
+                    <InputField Icon={Lock} type="password" name="password" autoComplete={isLogin ? 'current-password' : 'new-password'} value={formData.password} onChange={handleChange} placeholder="Password" />
 
                     {!isLogin && formData.user_type === 'child' && (
                         <label className="flex items-start gap-2 text-sm text-gray-600">

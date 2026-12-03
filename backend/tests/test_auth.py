@@ -52,3 +52,12 @@ def test_restricting_user_signs_them_out(client, make_user, admin_token):
 def test_login_rate_limit(client):
     codes = [client.post("/api/login", json={"username": "brute@test.local", "password": "nope"}).status_code for _ in range(12)]
     assert codes[-1] == 429
+
+
+def test_long_password_can_sign_up_and_log_in(client):
+    for username, password in (("long@test.local", "x" * 100), ("urdu@test.local", "پ" * 50)):
+        r = client.post("/api/register", json={"first_name": "A", "last_name": "B", "username": username,
+                                               "password": password, "user_type": "child", "parent_consent": True})
+        assert r.status_code == 201, r.get_json()
+        assert client.post("/api/login", json={"username": username, "password": password}).status_code == 200
+        assert client.post("/api/login", json={"username": username, "password": "wrong-pass"}).status_code == 401
