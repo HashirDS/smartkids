@@ -66,7 +66,7 @@ const TermsOfService = () => (
 
     <Section title="Our content">
       <p>
-        AI Tutor, its name, mascot Mithu, design, lessons and software belong to XactGen and Datix AI or our
+        AI Tutor, its name, mascot Mithu, design, lessons and software belong to XactGen or our
         licensors. You may use them only to learn and teach through the service.
       </p>
     </Section>

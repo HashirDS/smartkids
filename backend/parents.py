@@ -183,7 +183,7 @@ def weekly_email_html(parent, reports, base_url):
         + "".join(blocks)
         + f"<p style='margin:18px 0'><a href='{base_url}parent' style='background:#2EC26A;color:#fff;padding:9px 16px;"
         "border-radius:999px;text-decoration:none;font-weight:700'>See full progress</a></p>"
-        f"<p style='color:#8A91AD;font-size:12px'>AI Tutor, a product of XactGen and Datix AI. {unsub}</p></div>"
+        f"<p style='color:#8A91AD;font-size:12px'>AI Tutor, a product of XactGen. {unsub}</p></div>"
     )
 
 
@@ -192,7 +192,7 @@ def send_weekly_reports(db, base_url, now=None, dry_run=False):
     now = now or datetime.utcnow()
     since = now - timedelta(days=7)
     api_key = os.getenv("RESEND_API_KEY")
-    sender = os.getenv("EMAIL_FROM") or "AI Tutor <reports@datixai.com>"
+    sender = os.getenv("EMAIL_FROM") or "AI Tutor <reports@xactgenai.com>"
     query = {"user_type": "parent", "weekly_email": {"$ne": False}, "child_ids.0": {"$exists": True},
              "$or": [{"last_weekly_report": {"$exists": False}}, {"last_weekly_report": {"$lt": now - timedelta(days=6)}}]}
     parents = list(db.users.find(query).limit(MAX_PARENTS_PER_RUN))

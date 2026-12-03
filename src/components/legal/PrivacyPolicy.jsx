@@ -21,7 +21,7 @@ const PrivacyPolicy = () => (
   >
     <Section title="Who is responsible for your data">
       <p>
-        AI Tutor is operated by XactGen and Datix AI (&quot;we&quot;, &quot;us&quot;). When a school uses
+        AI Tutor is operated by XactGen (&quot;we&quot;, &quot;us&quot;). When a school uses
         AI Tutor, the <b>school is responsible</b> for its students&apos; and teachers&apos; data and for
         getting parents&apos; consent, and we process that data on the school&apos;s instructions. When a
         parent signs up directly (for example on the join page), we are responsible for that data.
@@ -125,7 +125,7 @@ const PrivacyPolicy = () => (
           "Parents can download all of their child's data, or delete it, from the parent page at any time.",
           'Parents can delete their own parent account and turn the weekly email off.',
           'Schools can move, edit or remove students and teachers, and turn lessons off.',
-          'Anyone can ask us to access, correct, export or delete their data, or object to how it is used, by emailing contact@datixai.com. You can also complain to your data-protection authority.',
+          'Anyone can ask us to access, correct, export or delete their data, or object to how it is used, by emailing xactgen@gmail.com. You can also complain to your data-protection authority.',
         ]}
       />
     </Section>

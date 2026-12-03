@@ -68,7 +68,7 @@ const ChildSafety = () => (
     <Section title="Report a concern">
       <p>
         If anything on AI Tutor worries you, or you think a child&apos;s account has been misused, email{' '}
-        <a href="mailto:contact@datixai.com" className="font-bold text-[#1E88FF] hover:underline">contact@datixai.com</a>.
+        <a href="mailto:xactgen@gmail.com" className="font-bold text-[#1E88FF] hover:underline">xactgen@gmail.com</a>.
         We reply within two working days and act straight away on anything that puts a child at risk.
       </p>
       <p>

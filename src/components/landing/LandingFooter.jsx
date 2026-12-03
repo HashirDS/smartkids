@@ -34,7 +34,7 @@ const LandingFooter = () => {
             <p>STP, University of Kotli, AJK, Pakistan</p>
           </div>
           <div className="mt-3 flex gap-2 md:justify-end">
-            <a href="mailto:contact@datixai.com" className={contactBtn}>
+            <a href="mailto:xactgen@gmail.com" className={contactBtn}>
               <Mail className="h-3.5 w-3.5" />
               Email
             </a>
@@ -54,14 +54,14 @@ const LandingFooter = () => {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-3 text-xs sm:flex-row sm:px-6 lg:px-8">
           <p>
-            A product of <span className="font-bold text-white">XactGen</span> and{' '}
+            A product of{' '}
             <a
-              href="https://datixai.com"
+              href="https://www.xactgenai.com/"
               target="_blank"
               rel="noopener noreferrer"
               className="font-bold text-[#FFC940] underline-offset-4 hover:underline"
             >
-              Datix AI
+              XactGen
             </a>
           </p>
           <nav aria-label="Legal" className="flex gap-4">
