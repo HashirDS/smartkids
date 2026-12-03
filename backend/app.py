@@ -29,6 +29,7 @@ from parents import CATEGORY_LABELS, register_parent_routes
 from rewards import record_activity, register_reward_routes
 from teach import register_teach_routes
 from translate import register_translate_routes
+from draw import register_draw_routes
 import hmac
 from werkzeug.security import check_password_hash
 # --- NEW IMPORTS FOR AI & TTS ---
@@ -2436,6 +2437,7 @@ register_parent_routes(app, sys.modules[__name__])
 register_reward_routes(app, sys.modules[__name__])
 register_teach_routes(app, sys.modules[__name__])
 register_translate_routes(app, sys.modules[__name__])
+register_draw_routes(app, sys.modules[__name__])
 
 # --- (Application Run - UNCHANGED) ---
 if __name__ == "__main__":
