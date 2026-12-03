@@ -56,7 +56,7 @@ const LoginSignup = () => {
         last_name: '',
         email: '',
         password: '',
-        user_type: 'child'
+        user_type: 'parent'
     });
 
     const [isLogin, setIsLogin] = useState(true);
@@ -116,14 +116,16 @@ const LoginSignup = () => {
             return;
         }
 
-        if (password.length < 6) {
-            setError('Password must be at least 6 characters.');
+        const isParent = user_type === 'parent';
+        const minLength = isParent ? 8 : 6;
+        if (password.length < minLength) {
+            setError(`Password must be at least ${minLength} characters.`);
             setLoading(false);
             return;
         }
 
-        if (user_type === 'child' && !parentConsent) {
-            setError("A parent or guardian must create a child's account. Please tick the box.");
+        if (isParent && !parentConsent) {
+            setError('Please tick the box to confirm you are a parent or guardian.');
             setLoading(false);
             return;
         }
@@ -132,16 +134,12 @@ const LoginSignup = () => {
             setError('');
             setSuccessMessage('');
 
-            const payload = {
-                first_name,
-                last_name,
-                username: email,
-                password,
-                user_type,
-                parent_consent: user_type === 'child' ? parentConsent : undefined
-            };
+            // Children do not sign up themselves: a parent makes their account from the parent page.
+            const payload = isParent
+                ? { first_name, last_name, email, password, consent: parentConsent }
+                : { first_name, last_name, username: email, password, user_type };
 
-            const response = await apiFetch('/api/register', {
+            const response = await apiFetch(isParent ? '/api/parent/signup' : '/api/register', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
@@ -251,9 +249,14 @@ const LoginSignup = () => {
                                     <Users className="w-4 h-4 mr-2 text-indigo-500" /> I am a:
                                 </label>
                                 <div className="flex space-x-4">
-                                    <button type="button" onClick={() => setFormData(p => ({ ...p, user_type: 'child' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'child' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Student</button>
-                                    <button type="button" onClick={() => setFormData(p => ({ ...p, user_type: 'teacher' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Teacher</button>
+                                    <button type="button" aria-pressed={formData.user_type === 'parent'} onClick={() => setFormData(p => ({ ...p, user_type: 'parent' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'parent' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Parent</button>
+                                    <button type="button" aria-pressed={formData.user_type === 'teacher'} onClick={() => setFormData(p => ({ ...p, user_type: 'teacher' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Teacher</button>
                                 </div>
+                                {formData.user_type === 'parent' && (
+                                    <p className="mt-2 text-sm text-gray-500">
+                                        Create your account first, then add your children. Each child gets their own simple login.
+                                    </p>
+                                )}
                             </div>
                         </>
                     )}
@@ -261,7 +264,7 @@ const LoginSignup = () => {
                     <InputField Icon={Mail} type="email" name="email" autoComplete="username" value={formData.email} onChange={handleChange} placeholder="Email Address" />
                     <InputField Icon={Lock} type="password" name="password" autoComplete={isLogin ? 'current-password' : 'new-password'} value={formData.password} onChange={handleChange} placeholder="Password" />
 
-                    {!isLogin && formData.user_type === 'child' && (
+                    {!isLogin && formData.user_type === 'parent' && (
                         <label className="flex items-start gap-2 text-sm text-gray-600">
                             <input
                                 type="checkbox"
@@ -270,7 +273,7 @@ const LoginSignup = () => {
                                 className="mt-1 h-4 w-4"
                             />
                             <span>
-                                I am this child's parent or guardian and I agree to the{' '}
+                                I am a parent or guardian and I agree to the{' '}
                                 <Link to="/terms" className="text-indigo-600 font-semibold">Terms</Link>,{' '}
                                 <Link to="/privacy" className="text-indigo-600 font-semibold">Privacy Policy</Link> and{' '}
                                 <Link to="/child-safety" className="text-indigo-600 font-semibold">Child Safety</Link> rules.

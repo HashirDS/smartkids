@@ -113,36 +113,74 @@ const ChildCard = ({ child, color, onNewPassword, onDownload, onDelete }) => {
   );
 };
 
-const AddChildModal = ({ onClose, onAdded }) => {
+const AddChildModal = ({ onClose, onAdded, onLinked }) => {
   const { t, dir } = useT();
-  const [values, setValues] = useState({ code: '', child_first_name: '', child_last_name: '' });
+  const [mode, setMode] = useState('new');           // 'new' child, or link one who has a login
+  const [values, setValues] = useState({ code: '', child_first_name: '', child_last_name: '', username: '', password: '' });
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key) => (e) => setValues((v) => ({ ...v, [key]: key === 'code' ? e.target.value.toUpperCase() : e.target.value }));
+  const needsConsent = mode === 'new' && !values.code.trim();
 
   const submit = async (e) => {
     e.preventDefault();
+    if (needsConsent && !consent) {
+      setError(t('parent.consentNeeded'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      onAdded(await send('/api/parent/children', 'POST', values), values.child_first_name);
+      if (mode === 'link') {
+        await send('/api/parent/children/link', 'POST', { username: values.username.trim(), password: values.password });
+        onLinked();
+      } else {
+        const { code, child_first_name, child_last_name } = values;
+        onAdded(await send('/api/parent/children', 'POST', { code: code.trim(), child_first_name, child_last_name, consent }), child_first_name);
+      }
     } catch (err) {
       setError(err.message);
       setBusy(false);
     }
   };
 
+  const choose = (next) => () => {
+    setMode(next);
+    setError('');
+  };
+
   return (
     <Modal title={t('parent.addChild')} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3" dir={dir}>
-        <Notice tone="error">{error}</Notice>
-        <Field label={t('parent.classCode')} hint={t('parent.classCodeHint')}>
-          <Input value={values.code} onChange={set('code')} placeholder="KG1-A7F3" maxLength={12} dir="ltr" required />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t('parent.childFirst')}><Input value={values.child_first_name} onChange={set('child_first_name')} required /></Field>
-          <Field label={t('parent.lastName')}><Input value={values.child_last_name} onChange={set('child_last_name')} /></Field>
+        <div className="flex flex-wrap gap-2">
+          <Button variant={mode === 'new' ? 'blue' : 'light'} aria-pressed={mode === 'new'} onClick={choose('new')}>{t('parent.newChild')}</Button>
+          <Button variant={mode === 'link' ? 'blue' : 'light'} aria-pressed={mode === 'link'} onClick={choose('link')}>{t('parent.hasLogin')}</Button>
         </div>
+        <Notice tone="error">{error}</Notice>
+        {mode === 'new' ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t('parent.childFirst')}><Input value={values.child_first_name} onChange={set('child_first_name')} maxLength={60} required /></Field>
+              <Field label={t('parent.lastName')}><Input value={values.child_last_name} onChange={set('child_last_name')} maxLength={60} /></Field>
+            </div>
+            <Field label={t('parent.classCodeOptional')} hint={t('parent.classCodeOptionalHint')}>
+              <Input value={values.code} onChange={set('code')} placeholder="KG1-A7F3" maxLength={12} dir="ltr" />
+            </Field>
+            {needsConsent && (
+              <label className="flex items-start gap-2 text-sm font-semibold text-[#4A5578]">
+                <input type="checkbox" className="mt-1 h-4 w-4" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                <span>{t('parent.consent')}</span>
+              </label>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-semibold text-[#4A5578]">{t('parent.linkHint')}</p>
+            <Field label={t('parent.childLogin')}><Input type="email" value={values.username} onChange={set('username')} dir="ltr" autoComplete="off" required /></Field>
+            <Field label={t('join.password')}><Input type="password" value={values.password} onChange={set('password')} dir="ltr" autoComplete="off" required /></Field>
+          </>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="light" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={busy}>{busy ? t('parent.adding') : t('parent.addChild')}</Button>
@@ -358,7 +396,13 @@ const ParentDashboard = () => {
           onClose={() => setAdding(false)}
           onAdded={(out, name) => {
             setAdding(false);
-            setLogin({ title: t('parent.loginTitle', { name, cls: out.class_name }), login: out.child_login });
+            const title = out.class_name ? t('parent.loginTitle', { name, cls: out.class_name }) : t('parent.homeLoginTitle', { name });
+            setLogin({ title, login: out.child_login });
+            load();
+          }}
+          onLinked={() => {
+            setAdding(false);
+            setNotice({ tone: 'success', text: t('parent.linked') });
             load();
           }}
         />
