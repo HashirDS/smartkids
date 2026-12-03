@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import SayInLanguage from './lessons/SayInLanguage';
 import { 
     CheckCircle2, AlertCircle, Loader2, Sparkles, Mic, Volume2, X, Star,
     ArrowLeft, ArrowRight 
@@ -236,6 +237,22 @@ const text3DStyle = {
     transform: 'translateZ(0)', 
 };
 
+
+// On the capital and small letter views: the letter's first picture word ("X is for Xylophone"),
+// which the child can then hear in another language.
+const LetterWordInLanguage = ({ letter }) => {
+    const entry = lettersData.find((l) => l.letter.toLowerCase() === String(letter || '').toLowerCase());
+    const word = entry?.words?.[0];
+    if (!word) return null;
+    return (
+        <div className="mx-auto mt-4 max-w-md">
+            <p className="text-xl font-bold text-gray-700">
+                <span aria-hidden="true">{word.imageUrl}</span> {entry.letter} is for {word.name}
+            </p>
+            <SayInLanguage english={word.name} />
+        </div>
+    );
+};
 
 const AbcLesson = () => {
     // --- State Hooks ---
@@ -763,6 +780,8 @@ const AbcLesson = () => {
 
                                 <div className="text-5xl font-extrabold text-gray-700">{currentWordItem.name}</div>
                                 <p className="text-md text-gray-500 italic">{currentWordItem.description}</p>
+                                {/* Hear the same word in another language. */}
+                                <SayInLanguage english={currentWordItem.name} />
                             </div>
                         </div>
 
@@ -803,6 +822,7 @@ const AbcLesson = () => {
                         </div>
                         <div className="text-4xl font-bold text-gray-700 mb-2">Capital Letter</div>
                         <p className="text-lg text-gray-500">Practice saying: <span className="font-bold text-2xl">"{selectedUppercase.uppercase}"</span></p>
+                        <LetterWordInLanguage letter={selectedUppercase.uppercase} />
                     </div>
                 ) : activeSection === 'lowercase' && selectedLowercase ? (
                     <div className="text-center py-10">
@@ -819,6 +839,7 @@ const AbcLesson = () => {
                         </div>
                         <div className="text-4xl font-bold text-gray-700 mb-2">Small Letter</div>
                         <p className="text-lg text-gray-500">Practice saying: <span className="font-bold text-2xl">"{selectedLowercase.lowercase}"</span></p>
+                        <LetterWordInLanguage letter={selectedLowercase.lowercase} />
                     </div>
                 ) : null}
 

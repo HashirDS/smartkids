@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { apiFetch } from '../../api';
 import { HELPER_LANGUAGES, helperLanguage, useHelperLang } from '../../i18n/helperLanguages';
 import { speak } from '../../i18n/speak';
@@ -13,6 +13,7 @@ const SayInLanguage = ({ english }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(0);
+  const pickerId = useId();
   const loggedIn = Boolean(localStorage.getItem('token'));
 
   // A new word or language starts fresh.
@@ -63,9 +64,9 @@ const SayInLanguage = ({ english }) => {
   return (
     <div className="mt-3 rounded-2xl bg-white/80 px-4 py-3">
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <label className="text-sm font-bold text-[#6B7390]" htmlFor="helper-language">Say it in</label>
+        <label className="text-sm font-bold text-[#6B7390]" htmlFor={pickerId}>Say it in</label>
         <select
-          id="helper-language"
+          id={pickerId}
           value={helperLang}
           onChange={(e) => setHelperLang(e.target.value)}
           className="rounded-full border-2 border-[#C9D2F0] bg-white px-3 py-1.5 text-sm font-bold text-[#1E2A55]"
