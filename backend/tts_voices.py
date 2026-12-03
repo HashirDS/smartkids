@@ -7,6 +7,8 @@ import os
 import re
 from xml.sax.saxutils import escape as xml_escape
 
+from languages import LANGUAGES
+
 EN_VOICES = {"female": "en-US-JennyNeural", "male": "en-US-GuyNeural"}
 TTS_VOICES = {"ur": ("ur-PK", "ur-PK-UzmaNeural"), "ar": ("ar-SA", "ar-SA-ZariyahNeural")}
 TTS_MALE_VOICES = {"ur": "ur-PK-AsadNeural", "ar": "ar-SA-HamedNeural"}
@@ -63,6 +65,9 @@ def voice_for(lang, teacher="female"):
     if lang in TTS_VOICES:
         ssml_lang, voice = TTS_VOICES[lang]
         return ssml_lang, (TTS_MALE_VOICES[lang] if male else voice)
+    if lang in LANGUAGES and lang != "en":
+        ssml_lang, female_voice, male_voice = LANGUAGES[lang]["azure"]
+        return ssml_lang, (male_voice if male else female_voice)
     return "en-US", EN_VOICES["male" if male else "female"]
 
 

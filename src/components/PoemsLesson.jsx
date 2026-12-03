@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../api';
+import { HELPER_LANGUAGES, helperLanguage } from '../i18n/helperLanguages';
+import { deviceVoices } from '../i18n/speak';
+import { applyPlaybackRate } from '../lessonAudio';
 
 // ================== STYLE ==================
 const style = {
@@ -93,6 +96,14 @@ const PoemsLesson = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentAudio, setCurrentAudio] = useState(null);
   const [speechSpeed, setSpeechSpeed] = useState(0.7);
+  // The language to write the next poem in, and the language of the poem on screen.
+  const [writeIn, setWriteIn] = useState('en');
+  const [poemLang, setPoemLang] = useState('en');
+  // Translating the poem on screen: the language to translate into, and the poem as it was
+  // before, so the child can go back to it.
+  const [translateTo, setTranslateTo] = useState('ur');
+  const [original, setOriginal] = useState(null);       // { poem, lang }
+  const [isTranslating, setIsTranslating] = useState(false);
 
   // ===== VOICE CONTROLS =====
   const [azureVoice, setAzureVoice] = useState('female');
@@ -106,8 +117,9 @@ const PoemsLesson = () => {
     const loadVoices = () => {
       const voices = window.speechSynthesis.getVoices();
 
-      // ✅ FILTER: ONLY SOFT, CHILD-FRIENDLY ENGLISH VOICES
-      const kidFriendly = voices.filter(v =>
+      // English keeps its list of soft, child-friendly voices. Any other language uses the
+      // voices this device has for that language, most natural first.
+      const kidFriendly = poemLang !== 'en' ? deviceVoices(poemLang) : voices.filter(v =>
         v.lang.startsWith('en') &&
         (
           v.name.toLowerCase().includes('google') ||
@@ -121,14 +133,14 @@ const PoemsLesson = () => {
 
       setBrowserVoices(kidFriendly);
 
-      if (!selectedBrowserVoice && kidFriendly.length > 0) {
-        setSelectedBrowserVoice(kidFriendly[0].name);
+      if (!kidFriendly.some(v => v.name === selectedBrowserVoice)) {
+        setSelectedBrowserVoice(kidFriendly[0]?.name || '');
       }
     };
 
     loadVoices();
     window.speechSynthesis.onvoiceschanged = loadVoices;
-  }, [selectedBrowserVoice]);
+  }, [selectedBrowserVoice, poemLang]);
 
   // ================= GENERATE POEM =================
   const handleGeneratePoem = async () => {
@@ -152,11 +164,61 @@ const PoemsLesson = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
       setPoem(data.poem);
+      setPoemLang('en');
+      setOriginal(null);
+      // The poem is written and safety-checked in English. For any other language it is then
+      // translated, and the English one stays one tap away ("Show original").
+      if (writeIn !== 'en') {
+        setTranslateTo(writeIn);
+        await translatePoem({ poem: data.poem, lang: 'en' }, writeIn);
+      }
     } catch {
       setError('Failed to generate poem.');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // ================= TRANSLATE THE POEM ON SCREEN =================
+  const handleTranslatePoem = () => {
+    stopAudio();
+    return translatePoem(original || { poem, lang: poemLang }, translateTo);   // always from the first version
+  };
+
+  const translatePoem = async (source, translateTo) => {
+    if (!source.poem) return;
+    setError('');
+    if (translateTo === source.lang) {
+      setPoem(source.poem);
+      setPoemLang(source.lang);
+      setOriginal(null);
+      return;
+    }
+    setIsTranslating(true);
+    try {
+      const res = await apiFetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: source.poem, to: translateTo, kind: 'poem' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.text) throw new Error(data.message || 'Failed');
+      setOriginal(source);
+      setPoem(data.text);
+      setPoemLang(translateTo);
+    } catch (e) {
+      setError(e.message && e.message !== 'Failed' ? e.message : 'The poem could not be translated. Please try again.');
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const handleShowOriginal = () => {
+    if (!original) return;
+    stopAudio();
+    setPoem(original.poem);
+    setPoemLang(original.lang);
+    setOriginal(null);
   };
 
   // ================= SELECT PREDEFINED =================
@@ -166,6 +228,8 @@ const PoemsLesson = () => {
 
     if (selected && selected.text) {
       setPoem(selected.text);
+      setPoemLang('en');
+      setOriginal(null);
       setSelectedPoemText(selected.title);
       setTopic('');
     } else {
@@ -187,14 +251,14 @@ const PoemsLesson = () => {
 
     try {
       const res = await apiFetch(
-        `/api/tts?text=${encodeURIComponent(poem)}&teacher=${azureVoice}`
+        `/api/tts?text=${encodeURIComponent(poem)}&teacher=${azureVoice}&lang=${poemLang}`
       );
 
       if (!res.ok) throw new Error();
 
       const audioBlob = await res.blob();
       const audioUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(audioUrl);
+      const audio = applyPlaybackRate(new Audio(audioUrl), res);
       audio.play();
 
       audio.onended = () => {
@@ -205,7 +269,7 @@ const PoemsLesson = () => {
 
       setCurrentAudio(audio);
     } catch {
-      setError('Azure voice failed. Try device voice.');
+      setError('The voice could not play. Try the device voice.');
       setIsPlaying(false);
     }
   };
@@ -228,6 +292,8 @@ const PoemsLesson = () => {
     if (voice) {
       utter.voice = voice;
       utter.lang = voice.lang;
+    } else {
+      utter.lang = helperLanguage(poemLang).speech;
     }
 
     utter.onstart = () => setIsPlaying(true);
@@ -271,6 +337,18 @@ const PoemsLesson = () => {
           ))}
         </select>
 
+        <label className="font-bold block mb-1" htmlFor="poem-language">Poem language</label>
+        <select
+          id="poem-language"
+          className="w-full p-3 mb-4 border rounded-lg"
+          value={writeIn}
+          onChange={(e) => setWriteIn(e.target.value)}
+        >
+          {HELPER_LANGUAGES.map(l => (
+            <option key={l.code} value={l.code}>{l.label} ({l.name})</option>
+          ))}
+        </select>
+
         <textarea
           className="w-full p-4 border rounded-lg mb-4"
           rows="4"
@@ -292,8 +370,39 @@ const PoemsLesson = () => {
 
         {poem && (
           <>
-            <div className="p-4 bg-gray-50 rounded-lg mb-4 whitespace-pre-wrap font-serif text-lg leading-relaxed">
+            <div
+              className="p-4 bg-gray-50 rounded-lg mb-4 whitespace-pre-wrap font-serif text-lg leading-relaxed"
+              dir={helperLanguage(poemLang).dir}
+              lang={poemLang}
+            >
               {poem}
+            </div>
+
+            {/* TRANSLATE THIS POEM */}
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              <label className="font-bold" htmlFor="translate-to">Translate into</label>
+              <select
+                id="translate-to"
+                className="border p-2 rounded flex-1 min-w-[10rem]"
+                value={translateTo}
+                onChange={e => setTranslateTo(e.target.value)}
+              >
+                {HELPER_LANGUAGES.map(l => (
+                  <option key={l.code} value={l.code}>{l.label} ({l.name})</option>
+                ))}
+              </select>
+              <button
+                onClick={handleTranslatePoem}
+                disabled={isTranslating}
+                className="bg-purple-500 text-white px-4 py-2 rounded-lg disabled:opacity-60"
+              >
+                {isTranslating ? 'Translating…' : '🌍 Translate'}
+              </button>
+              {original && (
+                <button onClick={handleShowOriginal} className="bg-gray-200 text-gray-800 px-4 py-2 rounded-lg">
+                  Show original
+                </button>
+              )}
             </div>
 
             {/* VOICE CONTROLS */}
@@ -305,8 +414,8 @@ const PoemsLesson = () => {
                   value={azureVoice}
                   onChange={e => setAzureVoice(e.target.value)}
                 >
-                  <option value="female">Female (Jenny)</option>
-                  <option value="male">Male (Guy)</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
                 </select>
               </div>
 
@@ -317,6 +426,9 @@ const PoemsLesson = () => {
                   value={selectedBrowserVoice}
                   onChange={e => setSelectedBrowserVoice(e.target.value)}
                 >
+                  {browserVoices.length === 0 && (
+                    <option value="">This device has no voice for this language</option>
+                  )}
                   {browserVoices.map(v => (
                     <option key={v.name} value={v.name}>{v.name}</option>
                   ))}
