@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 // Import icons for tools
 import { Brush, Eraser, Circle, Square, Triangle, Star, Heart, RotateCcw, RotateCw, Trash2, Palette, Ruler, Save, Stamp } from 'lucide-react'; // Added Stamp
+import DrawingToPicture from './DrawingToPicture';
 
 // Define available shapes for stamping
 const stampShapes = [
@@ -300,6 +301,21 @@ const DrawingBoard = () => {
         document.body.removeChild(link);
     }, []); // canvasRef is stable
 
+    // "Put it on my board": the clean picture replaces the rough drawing. Undo brings the drawing back.
+    const placePicture = useCallback((picture) => {
+        const canvas = canvasRef.current;
+        if (!canvas || !ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const size = Math.floor(Math.min(canvas.width, canvas.height) * 0.6);
+        ctx.save();
+        ctx.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(picture, canvas.width / 2, canvas.height / 2);
+        ctx.restore();
+        saveCanvasState();
+    }, [ctx, saveCanvasState]);
+
     // --- Tool Selection Handlers ---
     const selectTool = (tool) => {
         setToolMode(tool);
@@ -417,6 +433,8 @@ const DrawingBoard = () => {
                     </button>
                  </div>
             </div>
+
+            <DrawingToPicture canvasRef={canvasRef} onUsePicture={placePicture} />
 
             {/* The Canvas */}
             <canvas
