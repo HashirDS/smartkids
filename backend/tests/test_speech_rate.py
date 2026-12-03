@@ -132,3 +132,44 @@ def test_a_rejected_speech_key_falls_back_and_is_reported(client, monkeypatch, f
     r = client.get("/api/tts", query_string={"text": "Hello children"}, headers={"X-Real-Ip": "10.3.0.3"})
     assert r.status_code == 200 and r.headers["Voice-Playback-Rate"] == "0.8"
     assert any("401" in message for message in reported)
+
+
+# ---------- which voice each teacher speaks with ----------
+
+def sent_voices(client, monkeypatch, queries):
+    sent = []
+    monkeypatch.setattr(backend, "SPEECH_KEY", "test-key")
+    monkeypatch.setattr(backend, "SPEECH_REGION", "eastus")
+    monkeypatch.setattr(backend, "speechsdk", None)
+    monkeypatch.setattr(backend.requests, "post",
+                        lambda url, headers=None, data=None, timeout=None:
+                        sent.append(data.decode("utf-8")) or SimpleNamespace(status_code=200, content=b"mp3", text=""))
+    for query in queries:
+        assert client.get("/api/tts", query_string={"text": "Hello", **query}, headers={"X-Real-Ip": "10.3.0.9"}).status_code == 200
+    return sent
+
+
+def test_male_teachers_speak_with_a_male_voice(client, monkeypatch):
+    sent = sent_voices(client, monkeypatch, [{"teacher": "female"}, {"teacher": "male"}, {"teacher": "rpm"}, {}])
+    assert "en-US-JennyNeural" in sent[0]
+    assert "en-US-GuyNeural" in sent[1] and "en-US-GuyNeural" in sent[2]
+    assert "en-US-JennyNeural" in sent[3]                       # no teacher given: female, as before
+
+
+def test_male_teachers_speak_urdu_and_arabic_with_a_male_voice(client, monkeypatch):
+    sent = sent_voices(client, monkeypatch, [
+        {"teacher": "rpm", "lang": "ur"}, {"teacher": "female", "lang": "ur"}, {"teacher": "male", "lang": "ar"}])
+    assert "ur-PK-AsadNeural" in sent[0] and "ur-PK-UzmaNeural" in sent[1] and "ar-SA-HamedNeural" in sent[2]
+
+
+def test_the_childs_voice_choice_wins_over_the_teacher(client, monkeypatch):
+    sent = sent_voices(client, monkeypatch, [
+        {"teacher": "female", "voice": "male"}, {"teacher": "rpm", "voice": "female"}, {"teacher": "male", "voice": "robot"}])
+    assert "en-US-GuyNeural" in sent[0] and "en-US-JennyNeural" in sent[1]
+    assert "en-US-GuyNeural" in sent[2]                         # a made-up choice is ignored
+
+
+def test_voice_helpers():
+    assert tts_voices.gender_for("rpm") == "male" and tts_voices.gender_for("female") == "female"
+    assert tts_voices.gender_for("female", "male") == "male" and tts_voices.gender_for("unknown") == "female"
+    assert tts_voices.voice_for("en", "rpm") == ("en-US", "en-US-GuyNeural")

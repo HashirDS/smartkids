@@ -73,10 +73,48 @@ const readMessage = async (res, fallback) => {
 };
 
 // Labels drawn inside the 3D scene sit on very high layers, so the lesson card and top bar go above them.
-const Card = ({ children }) => (
-  <div className="fixed left-3 right-3 top-16 z-[16777300] mx-auto max-w-md rounded-3xl bg-white/95 p-4 text-center shadow-[0_6px_0_rgba(30,42,85,0.18)]">
+// On wide screens the card sits at the right edge, clear of the teacher photos and classroom
+// buttons on the board. On a phone there is no free corner, so it can be made small (–) or closed (✕).
+const CARD_PLACE = 'fixed left-3 right-3 top-16 z-[16777300] mx-auto max-w-md md:left-auto md:right-4 md:mx-0 md:w-[22rem]';
+
+const Card = ({ label, onMinimise, onClose, children }) => (
+  <div className={`${CARD_PLACE} rounded-3xl bg-white/95 p-4 pt-2 text-center shadow-[0_6px_0_rgba(30,42,85,0.18)]`}>
+    <div className="mb-1 flex items-center justify-between gap-2">
+      <span className="truncate text-xs font-bold uppercase tracking-wide text-[#4A5578]">{label}</span>
+      <span className="flex shrink-0 gap-1">
+        <button
+          type="button"
+          onClick={onMinimise}
+          aria-label="Make this card small"
+          title="Make small"
+          className="h-8 w-8 rounded-full bg-[#EEF2FF] text-lg font-extrabold leading-none text-[#1E2A55] hover:bg-[#DDE4FF]"
+        >
+          –
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          title="Close"
+          className="h-8 w-8 rounded-full bg-[#EEF2FF] text-base font-extrabold leading-none text-[#1E2A55] hover:bg-[#FFD9D9]"
+        >
+          ✕
+        </button>
+      </span>
+    </div>
     {children}
   </div>
+);
+
+// The card made small: one pill in the corner that opens it again.
+const CardPill = ({ label, onOpen }) => (
+  <button
+    type="button"
+    onClick={onOpen}
+    className="fixed right-3 top-16 z-[16777300] rounded-full bg-white/95 px-4 py-2 text-sm font-extrabold text-[#1E2A55] shadow-[0_4px_0_rgba(30,42,85,0.18)]"
+  >
+    {label}
+  </button>
 );
 
 const BigButton = ({ children, className = '', ...props }) => (
@@ -102,6 +140,9 @@ const TeachPage = () => {
   const [picked, setPicked] = useState(null);
   const [score, setScore] = useState(0);
   const fileInput = useRef(null);
+  const [cardOpen, setCardOpen] = useState(true);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const alive = useRef(true);
 
   const stopTeacher = () => {
@@ -179,16 +220,33 @@ const TeachPage = () => {
     setQuestionIndex(index);
     setPicked(null);
     setPhase('question');
+    phaseRef.current = 'question';
     say(questions[index].question);
   };
 
   // Started by a tap, because phones only allow sound after the visitor touches the page.
   const startLesson = async () => {
     setPhase('explaining');
+    phaseRef.current = 'explaining';
     await say(lesson.explanation);
-    if (!alive.current) return;
+    // Move on only if the child is still listening to the explanation. If they already pressed
+    // "Go to the questions", or closed the card, the lesson has moved on and must not start a
+    // second voice.
+    if (!alive.current || phaseRef.current !== 'explaining') return;
     if (questions.length) askQuestion(0);
     else setPhase('done');
+  };
+
+  // ✕ : stop the teacher and put the lesson back to its start. The pill opens it again.
+  const closeCard = () => {
+    stopTeacher();
+    setPicked(null);
+    setQuestionIndex(0);
+    setScore(0);
+    const back = lesson ? 'ready' : sloCode ? phase : 'scan';
+    setPhase(back);
+    phaseRef.current = back;
+    setCardOpen(false);
   };
 
   const pick = (option) => {
@@ -206,22 +264,25 @@ const TeachPage = () => {
   };
 
   const loggedIn = isLoggedIn();
+  const pillLabel = lesson || sloCode ? '📖 Lesson' : '📷 Scan a page';
+  // The lesson's name is shown in the card itself. A separate title in the top bar used to
+  // cover the teacher photos on short, wide screens.
+  const cardLabel = lesson?.title
+    ? `📖 ${lesson.grade ? `Grade ${lesson.grade} · ` : ''}${lesson.title}`
+    : pillLabel;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
       <title>AI Tutor | Learn with your 3D teacher</title>
-      <div className="fixed left-4 right-4 top-4 z-[16777300] flex items-center justify-between gap-3">
+      {/* Only as wide as the link, so it never blocks clicks on the teacher photos behind it. */}
+      <div className="fixed left-4 top-4 z-[16777300]">
         <Link to="/" className="rounded-full bg-white/90 px-3 py-1.5 text-sm font-bold text-[#1E2A55] shadow">
           ← AI Tutor
         </Link>
-        {lesson?.title && (
-          <div className="truncate rounded-full bg-[#1E2A55]/85 px-3 py-1.5 text-sm font-bold text-white shadow">
-            {lesson.grade ? `Grade ${lesson.grade} · ` : ''}{lesson.title}
-          </div>
-        )}
       </div>
 
-      <Card>
+      {cardOpen ? (
+      <Card label={cardLabel} onMinimise={() => setCardOpen(false)} onClose={closeCard}>
         {phase === 'scan' && (loggedIn ? (
           <>
             <p className="text-lg font-extrabold text-[#1E2A55]">📖 Scan a textbook page</p>
@@ -340,6 +401,9 @@ const TeachPage = () => {
           </>
         )}
       </Card>
+      ) : (
+        <CardPill label={pillLabel} onOpen={() => setCardOpen(true)} />
+      )}
 
       {/* Visitors who are not logged in get the lesson only; asking free questions stays in the timed demo. */}
       <Experience showTypingBox={loggedIn || hasDemoAccess()} />

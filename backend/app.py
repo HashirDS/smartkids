@@ -28,6 +28,8 @@ from schools import (register_school_routes, can_view_student, visible_student_f
 from parents import CATEGORY_LABELS, register_parent_routes
 from rewards import record_activity, register_reward_routes
 from teach import register_teach_routes
+from translate import register_translate_routes
+from draw import register_draw_routes
 import hmac
 from werkzeug.security import check_password_hash
 # --- NEW IMPORTS FOR AI & TTS ---
@@ -78,7 +80,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 # so only local development and any origins listed in CORS_ORIGINS are allowed.
 _cors_origins = [r"http://localhost(:\d+)?", r"http://127\.0\.0\.1(:\d+)?"]
 _cors_origins += [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
-CORS(app, origins=_cors_origins, expose_headers=["Visemes", "Voice-Playback-Rate"])
+CORS(app, origins=_cors_origins, expose_headers=["Visemes", "Voice-Playback-Rate", "Voice-Source"])
 
 @app.after_request
 def add_security_headers(response):
@@ -813,8 +815,12 @@ def ask_ai():
 # -----------------------------------------------------
 # --- /api/tts Route (Azure TTS with SSML for speed) ---
 # -----------------------------------------------------
-from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml  # shared with scripts/generate_lesson_audio.py
-GTTS_LANGS = {"en": "en", "ur": "ur", "ar": "ar"}
+from tts_voices import TTS_MALE_VOICES, TTS_VOICES, build_ssml, gender_for, voice_for  # noqa: F401  shared with scripts/generate_lesson_audio.py
+from languages import LANGUAGES, language
+# The free voice (gTTS) code for every language in languages.py.
+GTTS_LANGS = {code: entry["gtts"] for code, entry in LANGUAGES.items()}
+# These two use the free voice's own slow mode; the others are slowed by the page instead.
+GTTS_SLOW_LANGS = ("ur", "ar")
 
 
 FALLBACK_VOICE_PLAYBACK_RATE = "0.8"
@@ -825,10 +831,12 @@ def _gtts_audio(text, lang):
     try:
         from gtts import gTTS as GoogleTTS
         buf = io.BytesIO()
-        GoogleTTS(text=text, lang=GTTS_LANGS.get(lang, "en"), slow=lang != "en").write_to_fp(buf)
-        headers = {"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3"}
-        if lang not in ("ur", "ar"):
-            # The free English voice has only one speed, and it is too fast for new learners.
+        GoogleTTS(text=text, lang=GTTS_LANGS.get(lang, "en"), slow=lang in GTTS_SLOW_LANGS).write_to_fp(buf)
+        # "Voice-Source: fallback" tells the page this is the free voice, so it may prefer a
+        # better voice the device already has.
+        headers = {"Visemes": "[]", "Content-Disposition": "inline; filename=tts.mp3", "Voice-Source": "fallback"}
+        if lang not in GTTS_SLOW_LANGS:
+            # The free voice has only one speed here, and it is too fast for new learners.
             # Ask the page to play it slower (Urdu and Arabic already use the voice's slow mode).
             headers["Voice-Playback-Rate"] = FALLBACK_VOICE_PLAYBACK_RATE
         return Response(buf.getvalue(), mimetype="audio/mpeg", headers=headers)
@@ -852,19 +860,10 @@ def get_tts():
     # Escape the text so it cannot inject extra SSML tags.
     text = xml_escape(text)
 
-    # ✅ NEW: read teacher (DEFAULT female)
-    teacher = request.args.get("teacher", "female")
-
-    # ✅ NEW: map teacher → Azure voice
-    if teacher == "male":
-        voice_name = "en-US-GuyNeural"
-    else:
-        voice_name = "en-US-JennyNeural"
-
-    # Urdu and Arabic lessons/UI: same female/male choice in that language.
-    ssml_lang, voice_name = TTS_VOICES.get(tts_lang, ("en-US", voice_name))
-    if tts_lang in TTS_VOICES and teacher == "male":
-        voice_name = TTS_MALE_VOICES[tts_lang]
+    # The voice matches the teacher on screen (the "male" and "rpm" teachers are men), unless the
+    # child picked a voice in the classroom's voice settings. Urdu and Arabic have both voices too.
+    gender = gender_for(request.args.get("teacher", "female"), request.args.get("voice"))
+    ssml_lang, voice_name = voice_for(tts_lang if language(tts_lang) else "en", gender)
 
     # Without the Azure Speech SDK (kept out of the Vercel bundle for size),
     # use the Azure TTS REST API: same voices, but no lip-sync visemes.
@@ -1242,6 +1241,9 @@ def generate_poem():
     try:
         data = json_body()
         topic = redact_for_ai(clean_str(data.get('topic'), 100))
+        # Poems are always written in English, because the child-safety word check only knows
+        # English. To read one in another language the page translates it (POST /api/translate).
+        poem_language = LANGUAGES["en"]
 
         if not topic:
             return jsonify({"error": "No topic provided"}), 400
@@ -1249,12 +1251,13 @@ def generate_poem():
             return too_many_requests()
 
         # 🎯 SYSTEM PROMPT (Kid-safe, viva-ready)
-        system_prompt = """
+        system_prompt = f"""
 You are a kindergarten teacher for children aged 2–6.
 
 RULES:
 - Write a SHORT poem (4–6 lines only)
-- Use VERY simple English words
+- Write it in {poem_language["name"]}, in that language's own script
+- Use VERY simple words a small child knows in that language
 - Make it rhyme
 - Friendly, fun, educational
 - NO emojis
@@ -1264,13 +1267,18 @@ RULES:
 
         user_prompt = f"Write a poem about: {topic}"
 
-        poem_text, model = ask_llm(system_prompt, user_prompt, max_tokens=120, temperature=0.6)
+        # Other scripts need more room than English for the same few lines.
+        poem_text, model = ask_llm(system_prompt, user_prompt, max_tokens=260, temperature=0.6)
+        if poem_text:
+            poem_text = strip_markdown(poem_text)
 
         if not poem_text:
             return jsonify({"error": "Poem generation failed. Please try again."}), 503
 
         return jsonify({
             "poem": poem_text,
+            "language": next(code for code, entry in LANGUAGES.items() if entry is poem_language),
+            "rtl": poem_language["rtl"],
             "source": "groq",
             "model": model
         }), 200
@@ -2428,6 +2436,8 @@ register_school_routes(app, sys.modules[__name__])
 register_parent_routes(app, sys.modules[__name__])
 register_reward_routes(app, sys.modules[__name__])
 register_teach_routes(app, sys.modules[__name__])
+register_translate_routes(app, sys.modules[__name__])
+register_draw_routes(app, sys.modules[__name__])
 
 # --- (Application Run - UNCHANGED) ---
 if __name__ == "__main__":

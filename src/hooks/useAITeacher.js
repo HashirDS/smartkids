@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { API_URL, apiFetch } from '../api';
 import { predefinedLessons } from '../data/classroomLessons';
-import { voiceForTeacher } from '../data/lessonLines';
 import { applyPlaybackRate, findLessonAudio, loadVisemes, loudnessEnvelope } from '../lessonAudio';
+import { applyVoiceSettings, loadVoiceSettings, saveVoiceSettings, voiceGender } from '../voiceSettings';
 
 const FLASK_BASE_URL = API_URL;
 
@@ -12,6 +12,19 @@ export const teachers = ["female", "male", "rpm"];
 // ✅ NEW (SAFE): valid TTS voices only
 const VALID_TTS_TEACHERS = ["female", "male", "rpm"];
 
+
+// Only one voice at a time. Every new speech (and every stop) gets a new number; speech that was
+// still being prepared when a newer one started is dropped instead of playing on top of it.
+let speechTurn = 0;
+let activePlayer = null;
+
+const silence = () => {
+  if (activePlayer) {
+    activePlayer.pause();
+    activePlayer.currentTime = 0;
+    activePlayer = null;
+  }
+};
 
 export const useAITeacher = create((set, get) => ({
   messages: [],
@@ -25,8 +38,12 @@ export const useAITeacher = create((set, get) => ({
       ? teacher
       : "female"; // default, safe
 
+    speechTurn += 1;
+    silence();
     set(() => ({
       teacher: safeTeacher,
+      currentMessage: null,
+      loading: false,
       messages: get().messages.map((message) => {
         message.audioPlayer = null;
         message.visemes = [];
@@ -34,6 +51,32 @@ export const useAITeacher = create((set, get) => ({
         return message;
       }),
     }));
+  },
+
+  // Voice choices (speed, volume, mute, female / male), remembered on this device.
+  voice: loadVoiceSettings(),
+  setVoice: (patch) => {
+    const previous = get().voice;
+    const next = saveVoiceSettings({ ...previous, ...patch });
+    if (next.voice !== previous.voice) {
+      // A different voice needs new audio: stop, and forget the audio prepared so far.
+      speechTurn += 1;
+      silence();
+      set({
+        voice: next,
+        currentMessage: null,
+        loading: false,
+        messages: get().messages.map((message) => {
+          message.audioPlayer = null;
+          message.visemes = [];
+          message.mouth = null;
+          return message;
+        }),
+      });
+      return;
+    }
+    set({ voice: next });
+    applyVoiceSettings(activePlayer, next);
   },
 
   classroom: "default",
@@ -94,6 +137,8 @@ export const useAITeacher = create((set, get) => ({
   // 🗣️ Play Message (UNCHANGED)
   // ------------------------------------------------
   playMessage: async (message) => {
+    const turn = ++speechTurn;
+    silence();
     set({ currentMessage: message });
 
     if (!message.audioPlayer) {
@@ -103,9 +148,10 @@ export const useAITeacher = create((set, get) => ({
         const textToSpeak = message.answer.text
           ? message.answer.text
           : message.answer.japanese.map((word) => word.word).join(" ");
+        const gender = voiceGender(get().teacher, get().voice);
 
         // Fixed lesson lines: pre-generated audio with real lip-sync data, no server call.
-        const cached = await findLessonAudio(textToSpeak, 'en', voiceForTeacher(get().teacher));
+        const cached = await findLessonAudio(textToSpeak, 'en', gender);
         let audioUrl;
         let visemes = [];
         let mouth = null;
@@ -117,12 +163,12 @@ export const useAITeacher = create((set, get) => ({
         } else {
           // Live AI answers: ask the server for speech.
           const audioRes = await apiFetch(
-            `${FLASK_BASE_URL}/api/tts?teacher=${get().teacher}&text=${encodeURIComponent(textToSpeak)}`,
+            `${FLASK_BASE_URL}/api/tts?teacher=${get().teacher}&voice=${gender}&text=${encodeURIComponent(textToSpeak)}`,
             { headers: { "Accept": "audio/mpeg" } }
           );
 
           if (!audioRes.ok) {
-            set({ loading: false, currentMessage: null });
+            if (turn === speechTurn) set({ loading: false, currentMessage: null });
             return;
           }
           speechResponse = audioRes;
@@ -140,37 +186,52 @@ export const useAITeacher = create((set, get) => ({
         }
 
         const audioPlayer = applyPlaybackRate(new Audio(audioUrl), speechResponse);
+        audioPlayer.voiceGender = gender;
 
         message.visemes = visemes;
         message.mouth = mouth;
         message.audioPlayer = audioPlayer;
 
-        audioPlayer.onended = () => set({ currentMessage: null });
+        audioPlayer.onended = () => {
+          if (activePlayer === audioPlayer) activePlayer = null;
+          if (get().currentMessage === message) set({ currentMessage: null });
+        };
+
+        // Something newer started (or Stop was pressed) while this was being prepared: keep the
+        // audio for later, but do not play it now.
+        if (turn !== speechTurn) return;
 
         set({
           loading: false,
           messages: get().messages.map((m) => (m.id === message.id ? message : m)),
         });
       } catch {
-        set({ loading: false, currentMessage: null });
+        if (turn === speechTurn) set({ loading: false, currentMessage: null });
+        return;
       }
     }
 
-    if (message.audioPlayer) {
+    if (message.audioPlayer && turn === speechTurn) {
+      silence();
+      activePlayer = applyVoiceSettings(message.audioPlayer, get().voice);
       message.audioPlayer.currentTime = 0;
-      message.audioPlayer.play();
+      message.audioPlayer.play()?.catch?.(() => {
+        if (turn === speechTurn) set({ currentMessage: null });
+      });
     }
   },
 
   // ------------------------------------------------
-  // 🛑 Stop Message (UNCHANGED)
+  // 🛑 Stop Message
   // ------------------------------------------------
   stopMessage: (message) => {
-    if (message.audioPlayer) {
+    speechTurn += 1;
+    silence();
+    if (message?.audioPlayer) {
       message.audioPlayer.pause();
       message.audioPlayer.currentTime = 0;
     }
-    set({ currentMessage: null });
+    set({ currentMessage: null, loading: false });
   },
 
   // ------------------------------------------------
@@ -206,7 +267,8 @@ export const useAITeacher = create((set, get) => ({
         .playMessage(message)
         .then(() => {
           const player = message.audioPlayer;
-          if (!player) {
+          // No audio, or something newer took over before this one could start.
+          if (!player || get().currentMessage !== message) {
             finish(false);
             return;
           }

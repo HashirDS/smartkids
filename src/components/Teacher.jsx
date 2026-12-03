@@ -3,11 +3,28 @@ import { modelUrl } from "../assets3d";
 import { mouthOpenAt } from "../lessonAudio";
 import { Html, useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MathUtils, MeshStandardMaterial } from "three";
 import { randInt } from "three/src/math/MathUtils";
 
 const ANIMATION_FADE_TIME = 0.5;
+
+// The "rpm" teacher's animation file was made for the other male model, whose bones are named
+// "mixamorig2:Hips", "mixamorig2:LeftArm" and so on. This model's bones are "Hips", "LeftArm":
+// the same skeleton without the prefix. With the names not matching, no animation was applied
+// and he stood with his arms straight out. Renaming the tracks fixes that. Only rotations are
+// kept, because the two models are different sizes and positions would stretch him.
+const retargetForRpm = (clips) =>
+  clips.map((clip) => {
+    const copy = clip.clone();
+    copy.tracks = copy.tracks
+      .filter((track) => track.name.endsWith(".quaternion"))
+      .map((track) => {
+        track.name = track.name.replace(/^mixamorig\d*:?/, "");
+        return track;
+      });
+    return copy;
+  });
 
 // Azure viseme id -> Ready Player Me mouth shape. The names must match the model's morph
 // targets exactly (viseme_sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U).
@@ -66,7 +83,8 @@ export function Teacher({ teacher, ...props }) {
   const currentMessage = useAITeacher((state) => state.currentMessage);
   const loading = useAITeacher((state) => state.loading);
   const { animations } = useGLTF(modelUrl(`animations_${teacher}`));
-  const { actions, mixer } = useAnimations(animations, group);
+  const clips = useMemo(() => (isRpm ? retargetForRpm(animations) : animations), [animations, isRpm]);
+  const { actions, mixer } = useAnimations(clips, group);
   const [animation, setAnimation] = useState("Idle");
 
   const [blink, setBlink] = useState(false);
