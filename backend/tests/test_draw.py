@@ -99,3 +99,20 @@ def test_the_picture_list_is_clean():
         assert label == label.lower().strip() and not is_unsafe(label), label
         assert picture and not picture.isascii(), label      # a real picture, not text
     assert draw.pick_guesses(None) == [] and draw.pick_guesses({"guesses": ["CAT "]}) == [{"label": "cat", "picture": "🐱"}]
+
+
+class RateLimitError(Exception):
+    """Same name and status as the AI service's own "too many requests" error."""
+    status_code = 429
+
+
+def test_a_busy_ai_service_gets_a_friendly_try_again_message(client, monkeypatch, child):
+    import io as _io
+    use_groq(monkeypatch, RateLimitError("Rate limit reached for model"))
+    r = send(client, child["token"])
+    assert r.status_code == 429 and "try again in one minute" in r.get_json()["message"]
+    page = client.post("/api/teach/page", headers=auth(child["token"]),
+                       data={"image": (_io.BytesIO(PNG), "page.png")}, content_type="multipart/form-data")
+    assert page.status_code == 429 and "try again in one minute" in page.get_json()["message"]
+    use_groq(monkeypatch, RuntimeError("some other failure"))             # other failures keep their own message
+    assert send(client, child["token"]).status_code == 503
