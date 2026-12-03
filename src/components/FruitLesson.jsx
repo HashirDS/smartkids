@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import SayInLanguage from './lessons/SayInLanguage';
 // --- Icons for progress tracking ---
 import { CheckCircle2, AlertCircle, Loader2, Sparkles, Banana, Mic, Volume2, X, Star } from 'lucide-react';
 // --- Import the custom progress tracking hook ---
@@ -362,6 +363,8 @@ const FruitLesson = () => {
                     <div className="text-center">
                         <div className="text-6xl font-bold mb-2">{selectedFruit.emoji}</div>
                         <div className="text-3xl font-semibold text-gray-700">{selectedFruit.name}</div>
+                        {/* Hear the same word in another language. */}
+                        <SayInLanguage english={selectedFruit.name} />
                     </div>
                 </div>
             )}

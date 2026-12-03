@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import SayInLanguage from './lessons/SayInLanguage';
 import { CheckCircle2, AlertCircle, Loader2, Mic, Star, Volume2, X, Sparkles } from "lucide-react";
 // --- Import the custom progress tracking hook ---
 import useProgressTracker from '../hooks/useProgressTracker';
@@ -294,6 +295,8 @@ const NumLesson = () => {
           <div className="text-center">
             <div className="text-6xl font-bold text-blue-600 mb-2">{selectedNumber.num}</div>
             <div className="text-3xl font-semibold text-gray-700">{selectedNumber.word}</div>
+            {/* Hear the same word in another language. */}
+            <SayInLanguage english={selectedNumber.word} />
           </div>
 
           {/* --- MARK COMPLETE BUTTON --- */}
