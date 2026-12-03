@@ -1,6 +1,6 @@
 # AI Tutor – Product Plan (Early Years)
 
-AI Tutor is a product of XactGen and Datix AI. This plan turns the current app into a
+AI Tutor is a product of XactGen. This plan turns the current app into a
 school-ready product for **preschool, nursery, prep and KG1 (ages about 3–6)**.
 It is the single place to track what is planned, being built and done.
 
@@ -12,7 +12,7 @@ Status key: ⬜ planned · 🟨 in progress · ✅ done · ⏸ deferred
 
 | Who | What they need | What it means for the product |
 |---|---|---|
-| **Admin (XactGen / Datix AI)** | Add and manage schools; see everything; approve teachers; restrict lessons | Admin console: Schools, Principals, Users, Lesson access, Reports |
+| **Admin (XactGen)** | Add and manage schools; see everything; approve teachers; restrict lessons | Admin console: Schools, Principals, Users, Lesson access, Reports |
 | **Principal (school account)** | Run their own school: create classes, add teachers, add students, see school progress | New *principal* role and dashboard, limited to their school |
 | **Teacher** | See only *their* class, assign quizzes, track each child, talk to parents | Teacher data is scoped to assigned classes (today teachers see every child) |
 | **Parent** | Simple view of their own child, weekly email, easy sign-up with a class code | New *parent* role, parent dashboard, weekly progress email |
@@ -159,7 +159,7 @@ Mobile PWA/offline (after ~50 customers) · European languages.
 | For | What to do | Setting to add on Vercel |
 |---|---|---|
 | Staging database | Same MongoDB cluster, new database name | Preview env: `MONGO_DB_NAME=smart_tutor_staging` (+ `MONGO_URI`) |
-| Weekly emails | Create a Resend account, verify the sending domain (e.g. datixai.com) | `RESEND_API_KEY`, `EMAIL_FROM` |
+| Weekly emails | Create a Resend account, verify the sending domain (e.g. xactgenai.com) | `RESEND_API_KEY`, `EMAIL_FROM` |
 | Cron security | Any long random text (also signs the unsubscribe links) | `CRON_SECRET` |
 | Email links | The live site address, e.g. `https://aitutor.example.com` (optional) | `PUBLIC_APP_URL` |
 | Error monitoring | Create a Sentry project (React + Flask) | `VITE_SENTRY_DSN`, `SENTRY_DSN` |

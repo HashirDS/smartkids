@@ -3,7 +3,7 @@ import LandingNavbar from '../landing/LandingNavbar';
 import LandingFooter from '../landing/LandingFooter';
 import '../landing/landing.css';
 
-const LEGAL_UPDATED = '25 September 2026';
+const LEGAL_UPDATED = '3 December 2026';
 
 export const Section = ({ title, children }) => (
   <section className="mt-8">
@@ -37,10 +37,11 @@ const LegalLayout = ({ title, description, intro, children }) => {
           {children}
           <Section title="Contact us">
             <p>
-              AI Tutor is a product of XactGen and Datix AI, STP, University of Kotli, Azad Jammu and
+              AI Tutor is a product of{' '}
+              <a href="https://www.xactgenai.com/" target="_blank" rel="noopener noreferrer" className="font-bold text-[#1E88FF] hover:underline">XactGen</a>, STP, University of Kotli, Azad Jammu and
               Kashmir, Pakistan. Email{' '}
-              <a href="mailto:contact@datixai.com" className="font-bold text-[#1E88FF] hover:underline">
-                contact@datixai.com
+              <a href="mailto:xactgen@gmail.com" className="font-bold text-[#1E88FF] hover:underline">
+                xactgen@gmail.com
               </a>
               .
             </p>
