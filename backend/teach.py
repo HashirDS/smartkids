@@ -48,6 +48,16 @@ RULES:
 """
 
 
+# What a vision call returns when the AI service says "too many requests this minute".
+BUSY = "busy"
+BUSY_MESSAGE = "Your teacher is looking at lots of pictures right now. Please try again in one minute."
+
+
+def is_rate_limit(error):
+    """True when the AI service refused because of its per-minute limit (HTTP 429)."""
+    return getattr(error, "status_code", None) == 429 or type(error).__name__ == "RateLimitError"
+
+
 def _image_type(data):
     """'image/jpeg' | 'image/png' | 'image/webp' from the file's first bytes, or None."""
     if data[:3] == b"\xff\xd8\xff":
@@ -225,6 +235,7 @@ Otherwise teach what the page is about:
                 {"type": "image_url", "image_url": {"url": data_url}},
             ]},
         ]
+        busy = False
         for model in GROQ_VISION_MODELS:
             try:
                 completion = core.groq_client.chat.completions.create(
@@ -235,8 +246,9 @@ Otherwise teach what the page is about:
                     return {**data, "_model": model}
                 raise ValueError("the vision model did not return JSON")
             except Exception as e:
+                busy = busy or is_rate_limit(e)
                 core.report_error(f"teach: Groq vision model {model} failed", e)
-        return None
+        return BUSY if busy else None
 
     @app.route("/api/teach/page", methods=["POST"])
     def teach_page():
@@ -258,6 +270,8 @@ Otherwise teach what the page is about:
 
         data = read_page(image, mime)
         del image
+        if data == BUSY:
+            return jsonify({"message": BUSY_MESSAGE}), 429
         if data is None:
             return jsonify({"message": "Scanning a page is not available right now. Please try again later."}), 503
         if data.get("is_textbook_page") is not True or data.get("safe_for_children") is not True:

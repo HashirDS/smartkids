@@ -14,7 +14,7 @@ import re
 from flask import jsonify, request
 
 from child_safety import AI_SAFETY_RULES
-from teach import GROQ_VISION_MODELS, MAX_IMAGE_BYTES, _image_type
+from teach import BUSY, BUSY_MESSAGE, GROQ_VISION_MODELS, MAX_IMAGE_BYTES, _image_type, is_rate_limit
 
 ROLES = ("child", "teacher", "principal", "admin")
 MAX_GUESSES = 3
@@ -105,6 +105,7 @@ RULES:
                 {"type": "image_url", "image_url": {"url": data_url}},
             ]},
         ]
+        busy = False
         for model in GROQ_VISION_MODELS:
             try:
                 completion = core.groq_client.chat.completions.create(
@@ -115,8 +116,9 @@ RULES:
                     return data
                 raise ValueError("the vision model did not return JSON")
             except Exception as e:
+                busy = busy or is_rate_limit(e)
                 core.report_error(f"draw: Groq vision model {model} failed", e)
-        return None
+        return BUSY if busy else None
 
     @app.route("/api/draw/recognise", methods=["POST"])
     def recognise_drawing():
@@ -137,6 +139,8 @@ RULES:
 
         data = look_at(image, mime)
         del image
+        if data == BUSY:
+            return jsonify({"message": BUSY_MESSAGE}), 429
         if data is None:
             return jsonify({"message": "I cannot look at drawings right now. Please try again later."}), 503
         return jsonify({"guesses": pick_guesses(data)})
