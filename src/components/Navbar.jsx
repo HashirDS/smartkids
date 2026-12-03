@@ -17,6 +17,7 @@ const Navbar = () => {
     admin: [
       tab('admin', 'Admin', '/admin-dashboard'),
       tab('schools', 'Schools', '/admin/schools', (p) => p === '/admin/schools' || p.startsWith('/school/')),
+      tab('families', 'Families', '/admin/families'),
       tab('teacher', 'Teacher view', '/teacher-dashboard'),
       tab('student', 'Student view', '/child-dashboard'),
     ],

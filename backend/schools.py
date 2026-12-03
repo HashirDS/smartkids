@@ -91,14 +91,19 @@ def kid_password():
 
 
 def create_student(db, bcrypt, cls, first, last, parent, created_by, password=None, extra=None):
-    """Create a child account in `cls` with an empty progress record. Returns (id, login)."""
+    """Create a child account with an empty progress record. Returns (id, login).
+
+    `cls` is the child's class, or None for a child learning at home with no school. A home child
+    gets an empty school_id, so no school staff can see them and the default school never takes them.
+    """
     password = password or kid_password()
     username = kid_username(db, first)
     student = {
         "first_name": first, "last_name": last, "username": username,
         "password": bcrypt.generate_password_hash(password).decode("utf-8"),
-        "user_type": "child", "school_id": cls["school_id"], "class_ids": [str(cls["_id"])],
-        "level": cls.get("level"), "parent": parent or {},
+        "user_type": "child", "school_id": cls["school_id"] if cls else "",
+        "class_ids": [str(cls["_id"])] if cls else [],
+        "level": cls.get("level") if cls else None, "parent": parent or {},
         "created_by": created_by, "created_at": datetime.utcnow(),
         "consent_source": "school",  # the school collects parental consent (see Terms)
     }
@@ -129,6 +134,11 @@ def link_parent(db, bcrypt, student_id, parent, previous_email=""):
     if existing:
         if existing.get("user_type") != "parent":
             return None, "That email belongs to a staff or student account, so no parent login was made."
+        if existing.get("self_signup") and student_id not in (existing.get("child_ids") or []):
+            # Anyone can sign up with any email, so a school child is not given to such an account
+            # until the AI Tutor admin has checked who it is.
+            return None, ("This email has a parent account made without a class code, so the child was not "
+                          "linked. Please ask the AI Tutor admin to link them after checking with the parent.")
         db.users.update_one({"_id": existing["_id"]}, {"$addToSet": {"child_ids": student_id}})
         return None, "Linked to the parent's existing account."
     name = ((parent or {}).get("name") or "").split()

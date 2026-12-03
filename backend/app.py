@@ -90,7 +90,18 @@ def add_security_headers(response):
     return response
 
 # Initialize the bcrypt extension
-bcrypt = Bcrypt(app)
+
+
+class PasswordHasher(Bcrypt):
+    """bcrypt reads only the first 72 bytes of a password. Older versions cut the rest off silently;
+    bcrypt 5 raises instead, which broke sign-up and login for long passwords. Cut it here, so
+    passwords saved before keep working."""
+
+    def _unicode_to_bytes(self, unicode_string):
+        return super()._unicode_to_bytes(unicode_string)[:72]
+
+
+bcrypt = PasswordHasher(app)
 
 MONGO_URI = os.getenv("MONGO_URI")
 if not MONGO_URI:

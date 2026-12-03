@@ -1,9 +1,10 @@
 """Parents: join with a class code, see their children's progress, weekly email.
 
 A parent account is a `users` document with user_type "parent" and `child_ids`
-(string ids of child accounts). Parents are made in two ways:
-  * school staff add a child with a parent email (schools.link_parent), or
-  * the parent signs up on /join with the class code the school gave them.
+(string ids of child accounts). Parents are made in three ways:
+  * school staff add a child with a parent email (schools.link_parent),
+  * the parent signs up on /join with the class code the school gave them, or
+  * a family learning at home signs up on the sign-up page, then adds their children.
 """
 import hashlib
 import hmac
@@ -318,6 +319,91 @@ def register_parent_routes(app, core):
             "child_login": login, **class_payload(cls, school),
         }), 201
 
+    MAX_CHILDREN = 10
+
+    def me_record(session):
+        return db().users.find_one({"_id": oid(session.get("user_id"))}) or {}
+
+    def contact_of(me):
+        return {"name": f"{me.get('first_name', '')} {me.get('last_name', '')}".strip(),
+                "email": me.get("username", ""), "phone": me.get("phone", "")}
+
+    @app.route("/api/parent/signup", methods=["POST"])
+    def parent_signup():
+        """A parent account with no class code, for families learning at home."""
+        if core.rate_limited(f"parent-signup:{core.client_ip()}", 10, 3600):
+            return core.too_many_requests()
+        data = core.json_body()
+        first = core.clean_str(data.get("first_name"), 60)
+        last = core.clean_str(data.get("last_name"), 60) or ""
+        address = (core.clean_str(data.get("email"), 254) or "").lower()
+        phone = core.clean_str(data.get("phone"), 30) or ""
+        password = data.get("password") if isinstance(data.get("password"), str) else ""
+        if not first or not address:
+            return err("Please fill in your name and email.")
+        if not valid_email(address):
+            return err("Please enter a valid email address.")
+        if not 8 <= len(password) <= 128:
+            return err("Your password must be 8 to 128 characters.")
+        if data.get("consent") is not True:
+            return err("Please confirm you are a parent or guardian and accept the terms.")
+        existing = db().users.find_one({"username": address})
+        if existing:
+            if existing.get("user_type") == "child":
+                return err("This email is already used by a child's account. Use another email for yourself, "
+                           "then link your child with that login.", 409)
+            return err("This email already has an account. Please log in.", 409)
+        parent_id = db().users.insert_one({
+            "first_name": first, "last_name": last, "username": address,
+            "password": core.bcrypt.generate_password_hash(password).decode("utf-8"),
+            "user_type": "parent", "child_ids": [], "phone": phone, "self_signup": True,
+            # The email is not verified, so the weekly email stays off until the parent turns it on.
+            "weekly_email": False, "consent_at": datetime.utcnow(), "created_at": datetime.utcnow(),
+        }).inserted_id
+        return jsonify({
+            "message": "Account created. Now add your child.", "user_id": str(parent_id), "user_type": "parent",
+            "first_name": first, "last_name": last, "token": core.issue_token(str(parent_id), "parent"),
+        }), 201
+
+    @app.route("/api/parent/children/link", methods=["POST"])
+    def parent_link_child():
+        """Link a child who already has a login made on the sign-up page, by proving the password."""
+        session = parent_session()
+        if not session:
+            return err("Unauthorized", 401)
+        if core.rate_limited(f"parent-link:{session.get('user_id')}", 10, 3600):
+            return core.too_many_requests()
+        data = core.json_body()
+        username = (core.clean_str(data.get("username"), 254) or "").lower()
+        password = data.get("password") if isinstance(data.get("password"), str) else ""
+        wrong = "That child login or password is not right."
+        if not username or not password or len(password) > 128:
+            return err(wrong)
+        # Guesses here count with guesses on the login page.
+        if core.rate_limited(f"login-user:{username}", 10, 900):
+            return core.too_many_requests()
+        child = db().users.find_one({"username": username, "user_type": "child"})
+        try:
+            ok = bool(child) and core.bcrypt.check_password_hash(child.get("password") or "", password)
+        except (ValueError, TypeError):
+            ok = False
+        if not ok or child.get("restricted"):
+            return err(wrong)
+        child_id = str(child["_id"])
+        me = me_record(session)
+        if child_id in (me.get("child_ids") or []):
+            return jsonify({"message": "This child is already on your page.", "_id": child_id})
+        # A parent can delete a child's data, so a password alone is only enough for an account that
+        # was made on the sign-up page and has no parent yet. Schools and the admin link the others.
+        other_parent = db().users.find_one({"user_type": "parent", "child_ids": child_id})
+        if other_parent or child.get("consent_source") not in (None, "parent_signup") or (child.get("parent") or {}).get("email"):
+            return err("This child cannot be linked here. Please ask your school or the AI Tutor admin.", 403)
+        if len(me.get("child_ids") or []) >= MAX_CHILDREN:
+            return err("You can add up to 10 children. Please contact us for more.")
+        db().users.update_one({"_id": me["_id"]}, {"$addToSet": {"child_ids": child_id}})
+        db().users.update_one({"_id": child["_id"]}, {"$set": {"parent": contact_of(me)}})
+        return jsonify({"message": "Child added.", "_id": child_id}), 201
+
     @app.route("/api/parent/children", methods=["GET"])
     def parent_children():
         session = parent_session()
@@ -341,22 +427,30 @@ def register_parent_routes(app, core):
         if core.rate_limited(f"parent-add:{session.get('user_id')}", 20, 3600):
             return core.too_many_requests()
         data = core.json_body()
-        cls, school = find_class(data.get("code"))
-        if not cls:
-            return err("We could not find that class code. Please check it with your school.", 404)
+        cls, school = None, None
+        if core.clean_str(data.get("code"), 20):            # with a class code: join that class
+            cls, school = find_class(data.get("code"))
+            if not cls:
+                return err("We could not find that class code. Please check it with your school.", 404)
+        elif data.get("consent") is not True:               # no code: a child learning at home
+            return err("Please confirm you are this child's parent or guardian.")
         c_first, c_last = child_names(data)
         if not c_first:
             return err("Please enter your child's first name.")
-        me = db().users.find_one({"_id": oid(session.get("user_id"))}) or {}
-        if len(me.get("child_ids") or []) >= 10:
+        me = me_record(session)
+        if not me:
+            return err("Unauthorized", 401)
+        if len(me.get("child_ids") or []) >= MAX_CHILDREN:
             return err("You can add up to 10 children. Please contact us for more.")
-        parent_details = {"name": f"{me.get('first_name', '')} {me.get('last_name', '')}".strip(),
-                          "email": me.get("username", ""), "phone": me.get("phone", "")}
-        child_id, login = create_student(db(), core.bcrypt, cls, c_first, c_last, parent_details,
-                                         session.get("user_id"), extra={"joined_with_code": True, "consent_source": "parent_join", "consent_at": datetime.utcnow()})
+        extra = {"consent_at": datetime.utcnow(),
+                 "consent_source": "parent_join" if cls else "parent_home"}
+        if cls:
+            extra["joined_with_code"] = True
+        child_id, login = create_student(db(), core.bcrypt, cls, c_first, c_last, contact_of(me),
+                                         session.get("user_id"), extra=extra)
         db().users.update_one({"_id": me["_id"]}, {"$addToSet": {"child_ids": child_id}})
         return jsonify({"message": "Child added.", "_id": child_id, "child_login": login,
-                        **class_payload(cls, school)}), 201
+                        **(class_payload(cls, school) if cls else {"class_name": ""})}), 201
 
     @app.route("/api/parent/children/<child_id>/reset-password", methods=["POST"])
     def parent_reset_child_password(child_id):
@@ -426,11 +520,83 @@ def register_parent_routes(app, core):
         if (core.clean_str(core.json_body().get("confirm"), 20) or "").strip().upper() != "DELETE":
             return err('Type DELETE to confirm.')
         me = db().users.find_one({"_id": oid(session.get("user_id"))}) or {}
+        # Home children made by this parent have no school to look after them, so they go too,
+        # unless another parent is linked.
+        for child_id in me.get("child_ids") or []:
+            child = db().users.find_one({"_id": oid(child_id), "user_type": "child", "consent_source": "parent_home"})
+            if child and not db().users.find_one({"user_type": "parent", "child_ids": child_id, "_id": {"$ne": me.get("_id")}}):
+                delete_child_data(db(), child, "parent")
         db().users.delete_one({"_id": me.get("_id")})
         db().sessions.delete_many({"user_id": session.get("user_id")})
         db().deletion_log.insert_one({"at": datetime.utcnow(), "kind": "parent", "by": "parent",
                                       "records": {"children_unlinked": len(me.get("child_ids") or [])}})
         return jsonify({"message": "Your parent account was deleted. Your children's school accounts are not changed."})
+
+    # ----- admin: see families, and link a child to a parent after checking who they are -----
+
+    def admin_session():
+        session = core.current_session()
+        return session if session and session.get("user_type") == "admin" else None
+
+    def full_name(user):
+        return f"{user.get('first_name', '')} {user.get('last_name', '')}".strip()
+
+    @app.route("/api/admin/families", methods=["GET"])
+    def admin_families():
+        if not admin_session():
+            return err("Unauthorized", 401)
+        parents = list(db().users.find({"user_type": "parent"}, {"password": 0}).sort("created_at", -1))
+        children = {str(c["_id"]): c for c in db().users.find({"user_type": "child"}, {"password": 0, "quiz_history": 0})}
+        schools = {str(s["_id"]): s.get("name", "") for s in db().schools.find({}, {"name": 1})}
+
+        def child_row(child_id):
+            c = children[child_id]
+            return {"_id": child_id, "name": full_name(c), "username": c.get("username", ""),
+                    "school": schools.get(c.get("school_id") or "", "")}
+
+        linked = {cid for p in parents for cid in p.get("child_ids") or []}
+        return jsonify({
+            "parents": [{"_id": str(p["_id"]), "name": full_name(p), "email": p.get("username", ""),
+                         "self_signup": bool(p.get("self_signup")),
+                         "children": [child_row(c) for c in p.get("child_ids") or [] if c in children]}
+                        for p in parents],
+            "children_without_parent": [child_row(c) for c in children if c not in linked],
+        })
+
+    def admin_pair():
+        data = core.json_body()
+        address = (core.clean_str(data.get("parent_email"), 254) or "").lower()
+        username = (core.clean_str(data.get("child_username"), 254) or "").lower()
+        parent = db().users.find_one({"username": address, "user_type": "parent"}) if address else None
+        child = db().users.find_one({"username": username, "user_type": "child"}) if username else None
+        return parent, child
+
+    @app.route("/api/admin/families/link", methods=["POST"])
+    def admin_link_family():
+        if not admin_session():
+            return err("Unauthorized", 401)
+        parent, child = admin_pair()
+        if not parent:
+            return err("No parent account has that email.", 404)
+        if not child:
+            return err("No child account has that login.", 404)
+        db().users.update_one({"_id": parent["_id"]}, {"$addToSet": {"child_ids": str(child["_id"])}})
+        if not (child.get("parent") or {}).get("email"):
+            db().users.update_one({"_id": child["_id"]}, {"$set": {"parent": contact_of(parent)}})
+        return jsonify({"message": f"{full_name(child)} is now linked to {parent.get('username')}."})
+
+    @app.route("/api/admin/families/unlink", methods=["POST"])
+    def admin_unlink_family():
+        """Removes only the link. No account or learning record is deleted."""
+        if not admin_session():
+            return err("Unauthorized", 401)
+        parent, child = admin_pair()
+        if not parent or not child:
+            return err("That parent or child was not found.", 404)
+        db().users.update_one({"_id": parent["_id"]}, {"$pull": {"child_ids": str(child["_id"])}})
+        if (child.get("parent") or {}).get("email", "").lower() == parent.get("username"):
+            db().users.update_one({"_id": child["_id"]}, {"$set": {"parent": {}}})
+        return jsonify({"message": "Unlinked. Nothing was deleted."})
 
     @app.route("/api/parent/unsubscribe", methods=["GET"])
     def parent_unsubscribe():

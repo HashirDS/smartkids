@@ -40,7 +40,7 @@ export const STRINGS = {
     },
     parent: {
       hello: 'Hello, {name}', subtitle: 'See what your child is learning at AI Tutor.', addChild: 'Add a child',
-      noChildren: 'No children linked yet', noChildrenText: 'Add your child with the class code from their school.',
+      noChildren: 'No children linked yet', noChildrenText: 'Add your child to start. A class code is only needed for a school class.',
       teacher: 'Teacher', stars: 'Stars', thingsLearned: 'Things learned', speakingWeek: 'Speaking tries this week',
       clear: '{n}% clear', quizzesWeek: 'Quizzes this week', average: 'avg {n}%', learnedSoFar: 'Learned so far',
       nothingYet: 'Nothing yet. ABC and Numbers are good first lessons.', recentQuizzes: 'Recent quizzes', streakDays: '{n}-day streak', badges: 'Badges',
@@ -56,8 +56,9 @@ export const STRINGS = {
       typeName: 'Type {name} to confirm', deleteNow: 'Delete for good', deleted: "{name}'s data was deleted.",
       privacy: 'Privacy and data', privacyText: 'You can download or delete your child\'s data at any time.',
       childSafety: 'How we keep children safe', deleteAccount: 'Delete my parent account',
-      deleteAccountText: "This deletes your parent login. Your children's school accounts stay with their school.",
+      deleteAccountText: 'This deletes your parent login and the home accounts you made for your children. School accounts stay with their school.',
       typeDelete: 'Type DELETE to confirm',
+      newChild: 'New child', hasLogin: 'Child already has a login', classCodeOptional: 'Class code (only if your school gave one)', classCodeOptionalHint: 'Leave it empty if your child learns at home.', consent: 'I am this child\'s parent or guardian and I agree to make this account.', consentNeeded: 'Please tick the box to confirm you are the parent or guardian.', linkHint: 'Type the login your child already uses. Their progress will show on your page.', childLogin: 'Child\'s login', linked: 'Your child is now on your page.', homeLoginTitle: '{name}\'s login',
     },
     join: {
       title: "Join your child's class", intro: 'Your school gives you a short class code, like KG1-A7F3.',
@@ -112,7 +113,7 @@ export const STRINGS = {
     },
     parent: {
       hello: 'السلام علیکم، {name}', subtitle: 'دیکھیں آپ کا بچہ اے آئی ٹیوٹر پر کیا سیکھ رہا ہے۔', addChild: 'بچہ شامل کریں',
-      noChildren: 'ابھی کوئی بچہ شامل نہیں', noChildrenText: 'اسکول کے دیے ہوئے کلاس کوڈ سے اپنا بچہ شامل کریں۔',
+      noChildren: 'ابھی کوئی بچہ شامل نہیں', noChildrenText: 'شروع کرنے کے لیے اپنا بچہ شامل کریں۔ کلاس کوڈ صرف اسکول کی کلاس کے لیے چاہیے۔',
       teacher: 'ٹیچر', stars: 'ستارے', thingsLearned: 'سیکھی ہوئی چیزیں', speakingWeek: 'اس ہفتے بولنے کی مشق',
       clear: '{n}% واضح', quizzesWeek: 'اس ہفتے کے کوئز', average: 'اوسط {n}%', learnedSoFar: 'اب تک سیکھا',
       nothingYet: 'ابھی کچھ نہیں۔ اے بی سی اور گنتی اچھے پہلے سبق ہیں۔', recentQuizzes: 'حالیہ کوئز', streakDays: '{n} دن کا سلسلہ', badges: 'بیج',
@@ -128,8 +129,9 @@ export const STRINGS = {
       typeName: 'تصدیق کے لیے {name} لکھیں', deleteNow: 'ہمیشہ کے لیے مٹائیں', deleted: '{name} کا ڈیٹا مٹا دیا گیا۔',
       privacy: 'پرائیویسی اور ڈیٹا', privacyText: 'آپ کسی بھی وقت اپنے بچے کا ڈیٹا ڈاؤن لوڈ یا مٹا سکتے ہیں۔',
       childSafety: 'ہم بچوں کو کیسے محفوظ رکھتے ہیں', deleteAccount: 'میرا والدین کا اکاؤنٹ مٹائیں',
-      deleteAccountText: 'اس سے آپ کا والدین کا لاگ اِن مٹ جائے گا۔ بچوں کے اسکول اکاؤنٹ اسکول کے پاس رہیں گے۔',
+      deleteAccountText: 'اس سے آپ کا والدین کا لاگ اِن اور بچوں کے وہ گھریلو اکاؤنٹ مٹ جائیں گے جو آپ نے بنائے۔ اسکول اکاؤنٹ اسکول کے پاس رہیں گے۔',
       typeDelete: 'تصدیق کے لیے DELETE لکھیں',
+      newChild: 'نیا بچہ', hasLogin: 'بچے کا لاگ اِن پہلے سے ہے', classCodeOptional: 'کلاس کوڈ (صرف اگر اسکول نے دیا ہو)', classCodeOptionalHint: 'اگر بچہ گھر پر پڑھتا ہے تو خالی چھوڑ دیں۔', consent: 'میں اس بچے کا والد، والدہ یا سرپرست ہوں اور یہ اکاؤنٹ بنانے پر راضی ہوں۔', consentNeeded: 'براہ کرم خانے پر نشان لگا کر تصدیق کریں کہ آپ والدین یا سرپرست ہیں۔', linkHint: 'وہ لاگ اِن لکھیں جو بچہ پہلے سے استعمال کرتا ہے۔ اس کی پیش رفت آپ کے صفحے پر نظر آئے گی۔', childLogin: 'بچے کا لاگ اِن', linked: 'آپ کا بچہ اب آپ کے صفحے پر ہے۔', homeLoginTitle: '{name} کا لاگ اِن',
     },
     join: {
       title: 'اپنے بچے کی کلاس میں شامل ہوں', intro: 'آپ کا اسکول آپ کو ایک چھوٹا سا کلاس کوڈ دیتا ہے، جیسے KG1-A7F3۔',
@@ -184,7 +186,7 @@ export const STRINGS = {
     },
     parent: {
       hello: 'مرحباً، {name}', subtitle: 'اطّلع على ما يتعلّمه طفلك في المعلّم الذكي.', addChild: 'إضافة طفل',
-      noChildren: 'لا يوجد أطفال بعد', noChildrenText: 'أضف طفلك برمز الصف من مدرسته.',
+      noChildren: 'لا يوجد أطفال بعد', noChildrenText: 'أضف طفلك للبدء. رمز الصف مطلوب فقط لصف مدرسي.',
       teacher: 'المعلّم', stars: 'النجوم', thingsLearned: 'ما تعلّمه', speakingWeek: 'محاولات النطق هذا الأسبوع',
       clear: 'وضوح {n}%', quizzesWeek: 'اختبارات هذا الأسبوع', average: 'المعدل {n}%', learnedSoFar: 'ما تعلّمه حتى الآن',
       nothingYet: 'لا شيء بعد. الحروف والأرقام بداية جيدة.', recentQuizzes: 'آخر الاختبارات', streakDays: 'سلسلة {n} يوم', badges: 'الأوسمة',
@@ -200,8 +202,9 @@ export const STRINGS = {
       typeName: 'اكتب {name} للتأكيد', deleteNow: 'حذف نهائي', deleted: 'تم حذف بيانات {name}.',
       privacy: 'الخصوصية والبيانات', privacyText: 'يمكنك تنزيل بيانات طفلك أو حذفها في أي وقت.',
       childSafety: 'كيف نحمي الأطفال', deleteAccount: 'حذف حساب وليّ الأمر',
-      deleteAccountText: 'سيُحذف حساب دخولك. تبقى حسابات أطفالك المدرسية لدى المدرسة.',
+      deleteAccountText: 'سيُحذف حساب دخولك وحسابات المنزل التي أنشأتها لأطفالك. تبقى الحسابات المدرسية لدى المدرسة.',
       typeDelete: 'اكتب DELETE للتأكيد',
+      newChild: 'طفل جديد', hasLogin: 'لدى طفلي حساب بالفعل', classCodeOptional: 'رمز الصف (فقط إذا أعطتك المدرسة رمزاً)', classCodeOptionalHint: 'اتركه فارغاً إذا كان طفلك يتعلّم في المنزل.', consent: 'أنا والد هذا الطفل أو وليّ أمره وأوافق على إنشاء هذا الحساب.', consentNeeded: 'يرجى وضع علامة لتأكيد أنك والد الطفل أو وليّ أمره.', linkHint: 'اكتب بيانات الدخول التي يستخدمها طفلك. سيظهر تقدّمه في صفحتك.', childLogin: 'اسم دخول الطفل', linked: 'أصبح طفلك في صفحتك.', homeLoginTitle: 'بيانات دخول {name}',
     },
     join: {
       title: 'انضم إلى صف طفلك', intro: 'تعطيك المدرسة رمزاً قصيراً للصف، مثل KG1-A7F3.',

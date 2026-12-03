@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User, Users } from 'lucide-react';
+import { Mail, Lock, User, Users, Eye, EyeOff } from 'lucide-react';
 import Logo from './Logo';
 import { apiFetch } from '../api';
 
@@ -14,20 +14,39 @@ const saveSession = (data) => {
 };
 
 // --- Input Field Component ---
-const InputField = ({ Icon, type, name, value, onChange, placeholder, required = true }) => (
+const InputField = ({ Icon, type, name, value, onChange, placeholder, autoComplete, required = true }) => {
+    // A password can be shown, so a typing mistake is seen before the account is made.
+    const [shown, setShown] = useState(false);
+    const isPassword = type === 'password';
+    return (
     <div className="relative">
         <Icon className="absolute left-3 top-1/2 transform -translate-y-1/2 text-indigo-400 w-5 h-5" />
         <input
-            type={type}
+            type={isPassword && shown ? 'text' : type}
             name={name}
+            autoComplete={autoComplete}
+            autoCapitalize="none"
+            spellCheck={false}
             value={value}
             onChange={onChange}
             placeholder={placeholder}
             required={required}
-            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition duration-150 shadow-sm text-gray-700 placeholder-gray-400 font-medium"
+            className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition duration-150 shadow-sm text-gray-700 placeholder-gray-400 font-medium"
         />
+        {isPassword && (
+            <button
+                type="button"
+                onClick={() => setShown((s) => !s)}
+                aria-label={shown ? 'Hide password' : 'Show password'}
+                aria-pressed={shown}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-indigo-500"
+            >
+                {shown ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            </button>
+        )}
     </div>
-);
+    );
+};
 
 const LoginSignup = () => {
     const navigate = useNavigate();
@@ -37,7 +56,7 @@ const LoginSignup = () => {
         last_name: '',
         email: '',
         password: '',
-        user_type: 'child'
+        user_type: 'parent'
     });
 
     const [isLogin, setIsLogin] = useState(true);
@@ -97,14 +116,16 @@ const LoginSignup = () => {
             return;
         }
 
-        if (password.length < 6) {
-            setError('Password must be at least 6 characters.');
+        const isParent = user_type === 'parent';
+        const minLength = isParent ? 8 : 6;
+        if (password.length < minLength) {
+            setError(`Password must be at least ${minLength} characters.`);
             setLoading(false);
             return;
         }
 
-        if (user_type === 'child' && !parentConsent) {
-            setError("A parent or guardian must create a child's account. Please tick the box.");
+        if (isParent && !parentConsent) {
+            setError('Please tick the box to confirm you are a parent or guardian.');
             setLoading(false);
             return;
         }
@@ -113,16 +134,12 @@ const LoginSignup = () => {
             setError('');
             setSuccessMessage('');
 
-            const payload = {
-                first_name,
-                last_name,
-                username: email,
-                password,
-                user_type,
-                parent_consent: user_type === 'child' ? parentConsent : undefined
-            };
+            // Children do not sign up themselves: a parent makes their account from the parent page.
+            const payload = isParent
+                ? { first_name, last_name, email, password, consent: parentConsent }
+                : { first_name, last_name, username: email, password, user_type };
 
-            const response = await apiFetch('/api/register', {
+            const response = await apiFetch(isParent ? '/api/parent/signup' : '/api/register', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
@@ -223,8 +240,8 @@ const LoginSignup = () => {
                     {!isLogin && (
                         <>
                             <div className="flex gap-4">
-                                <InputField Icon={User} type="text" name="first_name" value={formData.first_name} onChange={handleChange} placeholder="First Name" />
-                                <InputField Icon={User} type="text" name="last_name" value={formData.last_name} onChange={handleChange} placeholder="Last Name" />
+                                <InputField Icon={User} type="text" name="first_name" autoComplete="given-name" value={formData.first_name} onChange={handleChange} placeholder="First Name" />
+                                <InputField Icon={User} type="text" name="last_name" autoComplete="family-name" value={formData.last_name} onChange={handleChange} placeholder="Last Name" />
                             </div>
 
                             <div>
@@ -232,17 +249,22 @@ const LoginSignup = () => {
                                     <Users className="w-4 h-4 mr-2 text-indigo-500" /> I am a:
                                 </label>
                                 <div className="flex space-x-4">
-                                    <button type="button" onClick={() => setFormData(p => ({ ...p, user_type: 'child' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'child' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Student</button>
-                                    <button type="button" onClick={() => setFormData(p => ({ ...p, user_type: 'teacher' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Teacher</button>
+                                    <button type="button" aria-pressed={formData.user_type === 'parent'} onClick={() => setFormData(p => ({ ...p, user_type: 'parent' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'parent' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Parent</button>
+                                    <button type="button" aria-pressed={formData.user_type === 'teacher'} onClick={() => setFormData(p => ({ ...p, user_type: 'teacher' }))} className={`flex-1 py-3 rounded-xl font-bold ${formData.user_type === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'}`}>Teacher</button>
                                 </div>
+                                {formData.user_type === 'parent' && (
+                                    <p className="mt-2 text-sm text-gray-500">
+                                        Create your account first, then add your children. Each child gets their own simple login.
+                                    </p>
+                                )}
                             </div>
                         </>
                     )}
 
-                    <InputField Icon={Mail} type="email" name="email" value={formData.email} onChange={handleChange} placeholder="Email Address" />
-                    <InputField Icon={Lock} type="password" name="password" value={formData.password} onChange={handleChange} placeholder="Password" />
+                    <InputField Icon={Mail} type="email" name="email" autoComplete="username" value={formData.email} onChange={handleChange} placeholder="Email Address" />
+                    <InputField Icon={Lock} type="password" name="password" autoComplete={isLogin ? 'current-password' : 'new-password'} value={formData.password} onChange={handleChange} placeholder="Password" />
 
-                    {!isLogin && formData.user_type === 'child' && (
+                    {!isLogin && formData.user_type === 'parent' && (
                         <label className="flex items-start gap-2 text-sm text-gray-600">
                             <input
                                 type="checkbox"
@@ -251,7 +273,7 @@ const LoginSignup = () => {
                                 className="mt-1 h-4 w-4"
                             />
                             <span>
-                                I am this child's parent or guardian and I agree to the{' '}
+                                I am a parent or guardian and I agree to the{' '}
                                 <Link to="/terms" className="text-indigo-600 font-semibold">Terms</Link>,{' '}
                                 <Link to="/privacy" className="text-indigo-600 font-semibold">Privacy Policy</Link> and{' '}
                                 <Link to="/child-safety" className="text-indigo-600 font-semibold">Child Safety</Link> rules.
