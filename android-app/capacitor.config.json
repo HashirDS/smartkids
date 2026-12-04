@@ -1,0 +1,8 @@
+{
+  "appId": "ai.xactgen.aitutor",
+  "appName": "AI Tutor",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http"
+  }
+}
